@@ -73,39 +73,23 @@ function download(url, destFile) {
   });
 }
 
-// .zip (win) needs Expand-Archive (Windows) or unzip (mac/linux); .tar.gz
-// (mac/linux dists) extracts fine via `tar` on all three (Windows 10+
-// ships a real tar.exe too) — so tar.gz never needs a platform branch,
-// only zip does.
+// On Windows, always its own bsdtar by full path (Windows 10+): it reads both
+// .zip and .tar.gz and accepts `C:\...` paths. A bare `tar` depends on the
+// shell: under Git Bash it is GNU tar, which can't read zips and takes `C:`
+// for a remote host. Not Expand-Archive either: it was seen leaving an empty
+// folder while still exiting 0, and is ~25x slower. Elsewhere, GNU tar can't
+// read zips, hence unzip.
+const TAR =
+  process.platform === "win32"
+    ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe")
+    : "tar";
+
 function extract(archivePath, ext, destDir) {
-  if (ext === "zip") {
-    if (process.platform === "win32") {
-      execFileSync("powershell.exe", [
-        "-NoProfile",
-        "-Command",
-        `Expand-Archive -Path '${archivePath}' -DestinationPath '${destDir}' -Force`,
-      ]);
-    } else {
-      execFileSync("unzip", ["-q", archivePath, "-d", destDir]);
-    }
+  fs.mkdirSync(destDir, { recursive: true });
+  if (ext === "zip" && process.platform !== "win32") {
+    execFileSync("unzip", ["-q", archivePath, "-d", destDir]);
   } else {
-    fs.mkdirSync(destDir, { recursive: true });
-    // Windows' bundled bsdtar misparses a `C:\...` path two ways: the
-    // colon after the drive letter reads as an `[user@]host:path`
-    // remote-shell target (--force-local fixes that), and backslashes get
-    // mangled once --force-local is on (confirmed by a real run — bsdtar
-    // then reports the path back with doubled backslashes and "No such
-    // file or directory"). Forward slashes sidestep both — Windows'
-    // filesystem APIs (and this bsdtar) accept them just as well as
-    // backslashes, and GNU tar (mac/linux) never cared either way.
-    const toTarPath = (p) => (process.platform === "win32" ? p.replaceAll("\\", "/") : p);
-    execFileSync("tar", [
-      "xzf",
-      toTarPath(archivePath),
-      "-C",
-      toTarPath(destDir),
-      "--force-local",
-    ]);
+    execFileSync(TAR, ["-xf", archivePath, "-C", destDir]);
   }
 }
 
@@ -121,6 +105,14 @@ for (const { platformArch, distName, ext } of TARGETS) {
   console.log(`Extraction (${platformArch})...`);
   extract(tmpArchive, ext, tmpExtractDir);
 
+  // Checked BEFORE wiping destDir, so a failed extraction keeps the runtime
+  // that was already vendored.
+  const extracted = path.join(tmpExtractDir, distName);
+  const nodeBinary = path.join(extracted, ext === "zip" ? "node.exe" : "bin/node");
+  if (!fs.existsSync(nodeBinary)) {
+    throw new Error(`Extraction incomplète (${platformArch}) : ${nodeBinary} introuvable`);
+  }
+
   fs.rmSync(destDir, { recursive: true, force: true });
   fs.mkdirSync(destDir, { recursive: true });
   // Each archive extracts to a single top-level `node-vX.Y.Z-<platform>-
@@ -128,7 +120,9 @@ for (const { platformArch, distName, ext } of TARGETS) {
   // VENDORED_NPM_DIR's paths stay stable across Node version bumps
   // instead of embedding the version string into every path that reads
   // them.
-  fs.cpSync(path.join(tmpExtractDir, distName), destDir, { recursive: true });
+  // verbatimSymlinks: bin/npm and co. are relative links. By default cpSync
+  // rewrites them as absolute, pointing into the temp folder deleted below.
+  fs.cpSync(extracted, destDir, { recursive: true, verbatimSymlinks: true });
 
   fs.rmSync(tmpArchive, { force: true });
   fs.rmSync(tmpExtractDir, { recursive: true, force: true });
