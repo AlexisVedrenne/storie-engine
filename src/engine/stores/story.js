@@ -127,6 +127,9 @@ function defaultState() {
     project: null, // ProjectData set by loadProject() — see src-electron/ipc/project.js
 
     started: false,
+    // seedInitialContent() already ran for this state. The editor seeds its
+    // app preview without starting a chapter, so `started` can't tell.
+    seeded: false,
     playerName: '', // set once via the first-boot setup wizard, empty = not onboarded yet
     playerColor: '', // picked in the same wizard, empty = fall back to project contact 'me' color
     locale: '', // picked in the same wizard (or later in Settings), empty = fall back to DEFAULT_LOCALE
@@ -747,6 +750,8 @@ export const useStoryStore = defineStore('story', {
     // notification, or counts toward the clock/battery message drift — it's
     // backlog, not something happening live.
     seedInitialContent() {
+      if (this.seeded) return
+      this.seeded = true
       const seed = this.project?.seed || {}
       const seedMessages = seed.messages || {}
       const seedDms = seed.dms || {}
@@ -848,7 +853,9 @@ export const useStoryStore = defineStore('story', {
           const id =
             inst.entityId ||
             `entity-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-          bucket[id] = { ...bucket[id], ...inst.fields }
+          // Deep copy: collection/schedule fields are objects that effects then
+          // mutate in place, which would otherwise edit the project's own seed.
+          bucket[id] = { ...bucket[id], ...JSON.parse(JSON.stringify(inst.fields || {})) }
         }
       }
     },
