@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, protocol, session, net } from 'electron'
+import { app, BrowserWindow, Menu, dialog, protocol, session, net } from 'electron'
 import path from 'node:path'
 import os from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -21,6 +21,36 @@ protocol.registerSchemesAsPrivileged([
   },
 ])
 
+// Follows the OS language: the editor's own language setting lives in the
+// renderer, which can't be queried synchronously while it is unloading.
+const UNSAVED_CLOSE_TEXT = {
+  fr: ['Modifications non enregistrées', 'Les modifications en cours seront perdues.', 'Annuler', 'Quitter sans enregistrer'],
+  en: ['Unsaved changes', 'Your current changes will be lost.', 'Cancel', 'Leave without saving'],
+  es: ['Cambios sin guardar', 'Se perderán los cambios actuales.', 'Cancelar', 'Salir sin guardar'],
+  de: ['Nicht gespeicherte Änderungen', 'Die aktuellen Änderungen gehen verloren.', 'Abbrechen', 'Ohne Speichern verlassen'],
+  it: ['Modifiche non salvate', 'Le modifiche in corso andranno perse.', 'Annulla', 'Esci senza salvare'],
+}
+
+// EditorPage.vue's `beforeunload` guard blocks the unload, but unlike a
+// browser, Electron then cancels it SILENTLY: without this the window just
+// refuses to close. preventDefault() here means "unload anyway".
+function confirmUnsavedClose(mainWindow) {
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const [message, detail, cancel, leave] =
+      UNSAVED_CLOSE_TEXT[app.getLocale().slice(0, 2)] || UNSAVED_CLOSE_TEXT.en
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      message,
+      detail,
+      buttons: [cancel, leave],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    })
+    if (choice === 1) event.preventDefault()
+  })
+}
+
 async function createWindow() {
   /**
    * Initial window options
@@ -37,6 +67,8 @@ async function createWindow() {
       preload: path.join(import.meta.dirname, 'electron-preload.cjs'),
     },
   })
+
+  confirmUnsavedClose(mainWindow)
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.maximize()

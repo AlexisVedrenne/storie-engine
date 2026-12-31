@@ -1233,7 +1233,21 @@ resyncUndoHistory()
 // confirmDelete does for deletion), and the in-memory i18n dict (so the
 // bucket editor doesn't show the chapter's existing translations as
 // orphaned under the old key).
-async function renameChapterIfNeeded() {
+//
+// save() awaits this: clicking "← Retour au graphe" straight from the title
+// field blurs it, so a flush-save can start while the rename is still moving
+// the file. Writing then would recreate the old file next to the new one.
+let pendingRename = null
+
+function renameChapterIfNeeded() {
+  const run = (pendingRename || Promise.resolve()).then(doRenameChapter)
+  pendingRename = run
+  return run.finally(() => {
+    if (pendingRename === run) pendingRename = null
+  })
+}
+
+async function doRenameChapter() {
   const chapter = selectedChapter.value
   if (!chapter) return
   const title = chapter.title.trim()
@@ -1244,16 +1258,29 @@ async function renameChapterIfNeeded() {
   const oldId = chapter.id
   const oldSourceFile = chapter.__sourceFile
   clearTimeout(debounceTimer)
-  chapter.id = newId
+  // Same resource under a new id. The re-arm watcher above doesn't run on a
+  // rename, so its descriptor has to follow by hand: left stale, leaving the
+  // chapter would resolve to nothing and silently skip saving later edits.
+  const setId = (id) => {
+    const from = chapter.id
+    chapter.id = id
+    if (previousDescriptor?.kind === 'chapter' && previousDescriptor.id === from) {
+      previousDescriptor = { kind: 'chapter', id }
+    }
+  }
+  setId(newId)
+  const source = serializeChapter(chapter)
+  let renamed = false
   try {
     const result = await window.storieAPI.renameChapter({
       rootPath: story.project.rootPath,
       oldId,
       newId,
       oldSourceFile,
-      source: serializeChapter(chapter),
+      source,
     })
     chapter.__sourceFile = result.sourceFile
+    renamed = true
 
     const affected = story.project.chapters.filter(
       (c) => c !== chapter && (c.next || []).some((link) => link.to === oldId),
@@ -1290,11 +1317,18 @@ async function renameChapterIfNeeded() {
 
     Notify.create({ type: 'positive', message: t('editorPage.chapterRenamed') })
   } catch (err) {
-    chapter.id = oldId
+    // Once the file has moved, going back to the old id would point at a
+    // file that no longer exists.
+    if (!renamed) setId(oldId)
     Notify.create({ type: 'negative', message: err.message || String(err) })
   } finally {
     await nextTick()
-    dirty.value = false
+    if (selectedChapter.value === chapter) {
+      resyncUndoHistory()
+      // Only what was sent with the rename is on disk: an edit typed while
+      // it was running, or a failed rename, still needs saving.
+      if (renamed && serializeChapter(chapter) === source) dirty.value = false
+    }
   }
 }
 
@@ -1313,8 +1347,10 @@ async function save(descriptor = currentDescriptor()) {
   if (!descriptor) return true
   try {
     if (descriptor.kind === 'chapter') {
+      // Resolved before waiting: a rename that fails puts the old id back.
       const chapter = resolveResource(descriptor)
       if (!chapter) return true
+      if (pendingRename) await pendingRename
       await window.storieAPI.saveChapter({
         rootPath: story.project.rootPath,
         sourceFile: chapter.__sourceFile,
@@ -1419,6 +1455,7 @@ function previewFrom(chapterId) {
     phone.requestReboot()
   }
 
+  if (!story.started) story.seedInitialContent()
   story.startChapter(chapterId)
 }
 
@@ -1476,6 +1513,10 @@ function previewCustomApp(appId) {
   )
   story.setPlayerName(prevName || 'DemoName')
   story.setPlayerColor(prevColor || '#9c27b0')
+  // Seeds only, no chapter: with a playerName already set, the reboot below
+  // lands on 'ready' without ever calling startIfNeeded(), which left entity
+  // seeds (and every block reading them) empty in this preview.
+  story.seedInitialContent()
   phone.requestReboot()
   phone.unlock()
   phone.openApp(appId)
