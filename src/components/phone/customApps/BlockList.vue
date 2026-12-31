@@ -22,12 +22,18 @@
               : undefined,
         marginBottom: block.spacingAfter ? `${block.spacingAfter}px` : undefined,
       }"
-      @click.stop="phone.selectCustomAppBlock(block)"
+      @click="onBlockClick(block, $event)"
     >
       <component :is="blockComponent(block.type)" :block="block" />
     </div>
   </div>
 </template>
+
+<script>
+// Click events whose innermost block is already selected. Module scope, not
+// setup(): nested BlockLists are separate instances sharing one event.
+const selectedByClick = new WeakSet()
+</script>
 
 <script setup>
 // The actual interpreter — one dispatch point, reused recursively by
@@ -43,8 +49,9 @@
 // visually since they don't shrink to content — row layout reads best with
 // blocks that size to their own content (badge, avatar, button).
 //
-// Every block is wrapped in a click-catching div (`@click.stop`, so a
-// nested block's click never also selects its ancestors) that reports the
+// Every block is wrapped in a click-catching div (see onBlockClick: only the
+// innermost block gets selected, without stopping the event, which a
+// clickable card or map pin around it still needs) that reports the
 // clicked block to phone.editorSelectedBlock — see BlockBuilder.vue, which
 // watches it to auto-expand/scroll to the matching row in the editor. The
 // wrapper also carries the block's own optional spacingBefore/spacingAfter
@@ -141,6 +148,12 @@ const BLOCK_COMPONENTS = {
   lookup: LookupBlock,
   map: MapBlock,
 }
+function onBlockClick(block, event) {
+  if (selectedByClick.has(event)) return
+  selectedByClick.add(event)
+  phone.selectCustomAppBlock(block)
+}
+
 function blockComponent(type) {
   return BLOCK_COMPONENTS[type] || null
 }

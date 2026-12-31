@@ -9,7 +9,7 @@
 // descendant leaf blocks (TextBlock.vue etc) to `inject()`. A single
 // provide() call inside ListBlock itself would only ever see the LAST
 // item, since ListBlock's own setup() runs once, not once per v-for row.
-import { provide } from 'vue'
+import { provide, shallowReactive, watch } from 'vue'
 import BlockList from './BlockList.vue'
 
 const props = defineProps({
@@ -17,5 +17,16 @@ const props = defineProps({
   blocks: { type: Array, default: () => [] },
 })
 
-provide('customAppListItem', props.item)
+// `props.item` is a NEW object each time the list recomputes, while injectors
+// keep the one they got at mount: mirror it into a single reactive object, or
+// a row whose value changes under the same key would go on showing the old one.
+const current = shallowReactive({ ...props.item })
+watch(
+  () => props.item,
+  (item) => {
+    for (const key of Object.keys(current)) if (!(key in item)) delete current[key]
+    Object.assign(current, item)
+  },
+)
+provide('customAppListItem', current)
 </script>

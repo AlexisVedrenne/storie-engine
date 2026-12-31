@@ -60,7 +60,7 @@ function scanTokens(str, seen, out) {
 
 function scanRequires(requires, seen, out) {
   if (!requires) return
-  for (const f of requires.flags || []) addFlag(seen, out, f.key)
+  for (const key of Object.keys(requires.flags || {})) addFlag(seen, out, key)
   for (const key of Object.keys(requires.collections || {})) addCollection(seen, out, key)
 }
 

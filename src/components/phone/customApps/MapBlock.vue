@@ -36,7 +36,7 @@
           top: `${poiPosition(poi).y}%`,
           background: poi.content?.length ? undefined : poi.color || undefined,
         }"
-        @click="onPoiClick(poi)"
+        @click="onPoiClick(poi, $event)"
       >
         <template v-if="poi.content?.length">
           <BlockList :blocks="poi.content" />
@@ -107,6 +107,7 @@ import { usePhoneStore } from '@/engine/stores/phone'
 import { resolveAssetUrl } from '@/engine/assets'
 import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
 import { useBlockAction } from '@/engine/customApps/useBlockAction'
+import { isNestedControlClick } from '@/engine/customApps/nestedClick'
 // Circular with BlockList.vue (it dispatches to MapBlock for the `map`
 // type, MapBlock renders a POI's own `content` blocks back through it) —
 // same tolerated pattern as CardBlock.vue/LayoutBlock.vue.
@@ -326,12 +327,12 @@ function onPointerUp(e) {
   // so it can no longer tell what was actually under the finger/cursor.
   if (phone.mapPoiPicker && !wasDrag) placePoiAt(e.clientX, e.clientY)
 }
-function onPoiClick(poi) {
+function onPoiClick(poi, event) {
   if (justDragged) {
     justDragged = false
     return
   }
-  runAction(poi.action)
+  if (!isNestedControlClick(event)) runAction(poi.action)
 }
 
 // BlockPropertiesForm.vue arms `phone.mapPoiPicker` with the exact poi being
