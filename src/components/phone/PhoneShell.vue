@@ -189,7 +189,7 @@ function enterAgeGate() {
   return 'ageGate'
 }
 
-// gameConfig.matureContent (see GameForm.vue's "Contenu adulte" panel) gates
+// gameConfig.matureContent (see GameSettingsDialog.vue's "Contenu adulte" panel) gates
 // EVERYTHING else, including the slot picker — an 18+ warning that only
 // showed up after already picking a save slot would be pointless. Whatever
 // resolvePastGatePhase() would otherwise have started on runs once the
@@ -272,11 +272,11 @@ const ringing = computed(
 // Sets --phone-accent on the root of all phone UI so every descendant's CSS
 // can just do var(--phone-accent, #4c8bf5) instead of hardcoding the hex —
 // a project can override the phone's accent color via Réglages > Jeu
-// (game.accentColor, see GameForm.vue) without touching any component.
+// (game.accentColor, see PhoneLook.vue) without touching any component.
 // Left unset (not even the fallback) when no override exists, so CSS's own
 // var(..., #4c8bf5) default is the single source of truth for "what the
 // color is when nobody customized it."
-// game.caseColor (see GameForm.vue) — recolors the outer frame/notch, only
+// game.caseColor (see PhoneLook.vue) — recolors the outer frame/notch, only
 // ever visible in the desktop mockup (a real-device `fillMobileViewport`
 // render drops the frame entirely, see .fill-mobile below).
 // --phone-accent-gradient: the same override, auto-turned into a two-stop

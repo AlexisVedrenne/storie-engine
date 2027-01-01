@@ -40,18 +40,14 @@
           />
           <span v-if="row.unit && row.value !== undefined">{{ row.unit }}</span>
         </div>
-        <div v-else-if="row.kind === 'color'" class="number">
-          <input
-            type="color"
-            :value="/^#[0-9a-f]{6}$/i.test(row.value || '') ? row.value : '#6a4c7d'"
-            :aria-label="row.label"
-            @input="row.set($event.target.value)"
-          />
-          <button v-if="row.value" type="button" class="clear" @click="row.set(undefined)">
-            {{ t('stepSettings.automatic') }}
-          </button>
-          <span v-else>{{ t('stepSettings.automatic') }}</span>
-        </div>
+        <ColorPick
+          v-else-if="row.kind === 'color'"
+          :model-value="row.value"
+          fallback="#6a4c7d"
+          :none="t('stepSettings.automatic')"
+          :label="row.label"
+          @update:model-value="row.set"
+        />
         <AssetPick
           v-else-if="row.kind === 'file'"
           :model-value="row.value"
@@ -99,16 +95,17 @@
 // Values are written straight into the chapter; conditions are emitted, since
 // they can require moving steps around (see setRequires in chapterEdit.js).
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { VFX_KINDS } from '@/engine/effects/vfxKinds'
 import { hasAnyCondition } from '@/project/conditions'
 import { channelOf } from '@/project/chapterFlow'
 import AssetPick from '@/editor/components/AssetPick.vue'
+import ColorPick from '@/editor/components/ColorPick.vue'
 import ConditionSentences from '@/editor/components/ConditionSentences.vue'
 import EffectSentences from '@/editor/components/EffectSentences.vue'
 import EmojiText from '@/editor/components/EmojiText.vue'
 import PickMenu from '@/editor/components/PickMenu.vue'
 import SpokenLines from '@/editor/components/SpokenLines.vue'
+import { useAppName } from '@/editor/composables/useAppName'
 import { STEP_FORMS } from '@/editor/utils/entryTypes'
 import { channelValue, parseChannel, useFlowText } from '@/editor/composables/useFlowText'
 
@@ -116,7 +113,7 @@ const props = defineProps({ subject: { type: Object, required: true } })
 const emit = defineEmits(['requires'])
 const text = useFlowText()
 const { t, story } = text
-const { t: gameT } = useI18n()
+const appName = useAppName()
 
 const readNumber = (raw) => (raw === '' ? undefined : Number(raw))
 const label = (id) => t(`stepSettings.${id}`)
@@ -192,7 +189,7 @@ function comments(entry) {
 function landing(entry) {
   const apps = story.orderedApps.map((app) => ({
     value: app.id,
-    label: app.labelKey ? gameT(app.labelKey) : app.label,
+    label: appName(app),
   }))
   const chat = { messages: 'sms', social: 'pixly' }[entry.landApp] || entry.landApp
   const talks = ['sms', 'pixly', ...text.customChats.value].includes(chat)
@@ -442,29 +439,5 @@ const warning = computed(() => {
 
 .number span {
   color: var(--color-text-muted);
-}
-
-input[type='color'] {
-  width: 32px;
-  height: 28px;
-  margin-left: var(--space-2);
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-
-.clear {
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--color-text-muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.clear:hover {
-  background: var(--color-surface-hover);
 }
 </style>

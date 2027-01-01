@@ -32,7 +32,7 @@
 
 <script setup>
 // Shown before EVEN the boot animation when the author enables
-// gameConfig.matureContent (see GameForm.vue's "Contenu adulte" panel) —
+// gameConfig.matureContent (see GameSettingsDialog.vue's "Contenu adulte" panel) —
 // wired as the first branch in PhoneShell.vue's bootPhase chain, ahead of
 // SlotPickerScreen/BootScreen. Player-facing, so shipped-game i18n
 // (useI18n from vue-i18n), not the editor's own — see src/i18n/*/index.js's

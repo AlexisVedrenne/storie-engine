@@ -60,7 +60,7 @@ const { t } = useEditorI18n()
 const { contactLabel } = useContactOptions()
 
 // game.events is optional/absent on any project created before this
-// feature existed — same lazy-init pattern as GameForm.vue's game.sounds.
+// feature existed — same lazy-init pattern as PhoneSounds.vue's game.sounds.
 if (!story.project.gameConfig.events) story.project.gameConfig.events = []
 const events = computed(() => story.project.gameConfig.events)
 

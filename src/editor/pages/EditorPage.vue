@@ -1,6 +1,6 @@
 <template>
   <q-page class="editor-page">
-    <!-- Guards every child below (ChapterList/ContactList/.../GameForm) from
+    <!-- Guards every child below (ChapterList/ContactList/.../GameSettingsDialog) from
          ever mounting with story.project === null — several of them read
          story.project.<field> directly at setup() top level (not behind
          optional chaining), so without this the page hard-crashes instead
@@ -19,6 +19,7 @@
         :project-name="story.project?.manifest?.name || t('editorPage.untitledProject')"
         :compact="navCompact"
         @go="goToSection"
+        @open-game="gameSettingsRef?.open()"
         @open-settings="editorSettingsDialogRef?.open()"
         @open-concepts="conceptsDialogRef?.open()"
         @switch-project="closeProject"
@@ -26,13 +27,15 @@
 
       <div class="workspace">
         <EditorHeader
-          :title="sectionName(place.section)"
+          :title="
+            viewMode === 'apps' && itemOnScreen ? tabName(place.tab) : sectionName(place.section)
+          "
           :item="itemOnScreen"
           :siblings="itemSiblings"
           :tabs="headerTabs"
           :current-tab="place.tab.id"
           :back-label="backTarget?.label"
-          @up="goToSection(place.section.id)"
+          @up="viewMode === 'apps' ? goToTab('apps') : goToSection(place.section.id)"
           @pick="pickItem"
           @tab="goToTab"
           @back="goBack"
@@ -280,6 +283,18 @@
             </div>
           </transition>
 
+          <transition name="pane-fade">
+            <div v-if="phonePage" class="people-fullscreen phone-page">
+              <component
+                :is="phonePage"
+                :game="story.project.gameConfig"
+                @apps="goToTab('apps')"
+                @checkpoint="resyncUndoHistory"
+                @open="(index) => (selectedCustomAppIndex = index)"
+              />
+            </div>
+          </transition>
+
           <!-- Both layouts stay permanently mounted (v-show, not v-if/v-else) —
            only their CSS display toggles with focusPreview. A single
            <PhoneShell/> lives outside both, Teleported into whichever
@@ -340,9 +355,7 @@
                 <q-tab-panel name="interactions">
                   <InteractionDefList v-model="selectedInteractionIndex" />
                 </q-tab-panel>
-                <q-tab-panel name="apps">
-                  <CustomAppList v-model="selectedCustomAppIndex" />
-                </q-tab-panel>
+                <q-tab-panel name="apps" />
                 <q-tab-panel name="data">
                   <EntitySchemaList v-if="dataSubTab === 'schemas'" v-model="selectedSchemaIndex" />
                 </q-tab-panel>
@@ -419,9 +432,7 @@
                       </template>
                     </q-tab-panel>
 
-                    <q-tab-panel name="game">
-                      <GameForm :game="story.project.gameConfig" />
-                    </q-tab-panel>
+                    <q-tab-panel name="game" />
 
                     <q-tab-panel name="assets">
                       <AssetsPanel v-model:folder="selectedAssetFolder" />
@@ -500,6 +511,8 @@
            'chapters', so the normal dirty/save watch (armed on
            selectedChapter, see activeResource) never sees gameConfig
            change on its own. -->
+      <GameSettingsDialog ref="gameSettingsRef" />
+
       <q-dialog v-model="flagsDialogOpen" @hide="onFlagsDialogHide">
         <q-card class="flags-dialog-card">
           <q-card-section>
@@ -550,13 +563,15 @@ import TimelineEditor from '@/editor/components/TimelineEditor.vue'
 import ChapterFlow from '@/editor/components/ChapterFlow.vue'
 import ChapterEndScreenForm from '@/editor/components/ChapterEndScreenForm.vue'
 import PeoplePage from '@/editor/components/PeoplePage.vue'
-import GameForm from '@/editor/components/GameForm.vue'
+import GameSettingsDialog from '@/editor/components/GameSettingsDialog.vue'
+import PhoneApps from '@/editor/components/PhoneApps.vue'
+import PhoneLook from '@/editor/components/PhoneLook.vue'
+import PhoneSounds from '@/editor/components/PhoneSounds.vue'
 import FlagsPanel from '@/editor/components/FlagsPanel.vue'
 import EventList from '@/editor/components/EventList.vue'
 import EventForm from '@/editor/components/EventForm.vue'
 import InteractionDefList from '@/editor/components/InteractionDefList.vue'
 import InteractionDefForm from '@/editor/components/InteractionDefForm.vue'
-import CustomAppList from '@/editor/components/CustomAppList.vue'
 import CustomAppEditor from '@/editor/components/CustomAppEditor.vue'
 import VariableInspectorPanel from '@/editor/components/VariableInspectorPanel.vue'
 import { generateTestData } from '@/editor/utils/generateTestData'
@@ -612,6 +627,7 @@ const NAV_COMPACT_WIDTH = 1300
 const navCompact = computed(() => $q.screen.width < NAV_COMPACT_WIDTH)
 
 const flagsDialogOpen = ref(false)
+const gameSettingsRef = ref(null)
 const webPreviewDialogRef = ref(null)
 const buildStepperRef = ref(null)
 const editorSettingsDialogRef = ref(null)
@@ -676,7 +692,8 @@ const selectedInteractionIndex = ref(0)
 const selectedInteractionDef = computed(
   () => story.project?.gameConfig?.interactions?.[selectedInteractionIndex.value] || null,
 )
-const selectedCustomAppIndex = ref(0)
+// null: the page shows all the apps.
+const selectedCustomAppIndex = ref(null)
 const selectedCustomApp = computed(
   () => story.project?.customApps?.[selectedCustomAppIndex.value] || null,
 )
@@ -714,8 +731,18 @@ const reactionsSubTab = ref('events')
 // Flags and the phone's look are a single page each: no list to pick from, so
 // the left pane closes instead of holding a placeholder.
 const hasListPane = computed(
-  () => viewMode.value !== 'game' && !(viewMode.value === 'data' && dataSubTab.value === 'flags'),
+  () =>
+    !['game', 'apps'].includes(viewMode.value) &&
+    !(viewMode.value === 'data' && dataSubTab.value === 'flags'),
 )
+
+// The pages of the phone section, full width. An app being built keeps the
+// three-pane layout, with the phone next to it.
+const phonePage = computed(() => {
+  if (focusPreview.value) return null
+  if (viewMode.value === 'game') return dataSubTab.value === 'sounds' ? PhoneSounds : PhoneLook
+  return viewMode.value === 'apps' && !selectedCustomApp.value ? PhoneApps : null
+})
 // Selected folder path within assets/ ('' = root) — same lift-state-up
 // pattern as the selection refs above, shared between AssetTree (left pane)
 // and AssetsPanel (middle pane, filters its grid to this folder).
@@ -746,7 +773,10 @@ function currentDescriptor() {
     case 'interactions':
       return { kind: 'game' }
     case 'apps':
-      return selectedCustomApp.value ? { kind: 'app', id: selectedCustomApp.value.id } : null
+      // The list of apps edits their order and visibility, in game.js.
+      return selectedCustomApp.value
+        ? { kind: 'app', id: selectedCustomApp.value.id }
+        : { kind: 'game' }
     case 'assets':
       // Assets tab has no dirty/save flow — imports/deletes are immediate
       // IPC side effects (see AssetsPanel.vue), not a buffered edit.
@@ -856,8 +886,12 @@ function navigateToResource(descriptor, hint) {
       } else if (hint?.viewMode === 'interactions') {
         viewMode.value = 'interactions'
         if (hint.interactionIndex != null) selectedInteractionIndex.value = hint.interactionIndex
+      } else if (hint?.viewMode === 'apps') {
+        viewMode.value = 'apps'
+        selectedCustomAppIndex.value = null
       } else {
         viewMode.value = 'game'
+        dataSubTab.value = hint?.part === 'sounds' ? 'sounds' : 'look'
       }
       return true
     case 'app': {
@@ -889,6 +923,8 @@ function currentNavHint() {
   if (peopleActive.value) {
     return { contactIndex: selectedContactIndex.value, threadIndex: selectedThreadIndex.value }
   }
+  if (viewMode.value === 'apps') return { viewMode: 'apps' }
+  if (viewMode.value === 'game') return { viewMode: 'game', part: dataSubTab.value }
   if (viewMode.value === 'reactions' && reactionsSubTab.value === 'events') {
     return { viewMode: 'events', eventIndex: selectedEventIndex.value }
   }
@@ -938,8 +974,11 @@ const personName = (p) => (p.id === 'me' ? t('chapterFlow.player') : p.name || p
 // What is open inside the section, and the others it can be swapped for.
 const itemOnScreen = computed(() => {
   if (selectedChapterOnScreen.value) return selectedChapter.value.title || selectedChapter.value.id
+  if (viewMode.value === 'apps')
+    return selectedCustomApp.value ? appTitle(selectedCustomApp.value) : ''
   return selectedPerson.value ? personName(selectedPerson.value) : ''
 })
+const appTitle = (app) => app.label || app.id
 const itemSiblings = computed(() => {
   const { chapters = [], contacts = [], threads = [] } = story.project || {}
   if (selectedPerson.value) {
@@ -949,6 +988,13 @@ const itemSiblings = computed(() => {
       active: p === selectedPerson.value,
     }))
   }
+  if (viewMode.value === 'apps') {
+    return (story.project?.customApps || []).map((app, i) => ({
+      value: i,
+      label: appTitle(app),
+      active: i === selectedCustomAppIndex.value,
+    }))
+  }
   return chapters.map((c, i) => ({
     value: i,
     label: c.title || c.id,
@@ -956,6 +1002,10 @@ const itemSiblings = computed(() => {
   }))
 })
 function pickItem(i) {
+  if (viewMode.value === 'apps') {
+    selectedCustomAppIndex.value = i
+    return
+  }
   if (!selectedPerson.value) {
     selectedIndex.value = i
     return
@@ -1004,6 +1054,7 @@ function openChapter(id) {
 }
 
 function showTab(tab) {
+  if (tab.viewMode === 'apps') selectedCustomAppIndex.value = null
   if (tab.dataSubTab) dataSubTab.value = tab.dataSubTab
   viewMode.value = tab.viewMode
 }
@@ -1265,7 +1316,7 @@ async function doRenameChapter() {
     }
     if (selectedBucket.value === oldId) selectedBucket.value = newId
 
-    // The game's boot chapter (see GameForm.vue's entry-chapter picker) is
+    // The game's boot chapter (see GameSettingsDialog.vue's entry-chapter picker) is
     // stored by id too — silently going stale here would drop the player
     // into the wrong chapter (or, if the id it's still pointing at now
     // collides with nothing, fail validateProject's entryChapterId check).
@@ -1747,6 +1798,12 @@ async function openBuildStepper() {
   flex: 1;
   min-height: 0;
   display: flex;
+}
+
+.phone-page {
+  padding: 32px 40px 60px;
+  overflow-y: auto;
+  font-size: 15px;
 }
 
 .people-fullscreen,

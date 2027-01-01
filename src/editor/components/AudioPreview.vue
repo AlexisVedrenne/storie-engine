@@ -59,7 +59,7 @@ function seek(e) {
 }
 
 // Reset playback state when the field's value changes to a different file
-// (AssetField/GameForm both allow swapping the src in place).
+// (AssetField/PhoneSounds both allow swapping the src in place).
 watch(
   () => props.src,
   () => {

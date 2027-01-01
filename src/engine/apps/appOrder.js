@@ -2,7 +2,7 @@ import { APP_REGISTRY } from './registry'
 
 // Reorders a full app list (built-ins, plus any author-built custom apps —
 // see story.js's `mergedAppRegistry` getter) by a project's saved
-// `game.appOrder` (an array of app ids, see GameForm.vue's draggable
+// `game.appOrder` (an array of app ids, see PhoneApps.vue's draggable
 // Applications panel) — single source of truth for every consumer that
 // displays "the" app order: the phone home screen grid (HomeScreen.vue),
 // the setup wizard's sync animation (SetupWizard.vue), and the editor's own

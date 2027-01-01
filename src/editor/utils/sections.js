@@ -3,7 +3,7 @@
 // never listed in the menu itself, only inside the page.
 //
 // A tab only NAMES a combination of the refs EditorPage.vue already has
-// (`viewMode`, plus `dataSubTab` for the 'data' view). Those refs stay the
+// (`viewMode`, plus `dataSubTab` for the 'data' and 'game' views). Those refs stay the
 // single source of truth: saving, undo history and search all rely on them.
 export const SECTIONS = [
   { id: 'story', icon: 'account_tree', tabs: [{ id: 'chapters', viewMode: 'chapters' }] },
@@ -17,8 +17,9 @@ export const SECTIONS = [
     id: 'phone',
     icon: 'smartphone',
     tabs: [
-      { id: 'look', viewMode: 'game' },
+      { id: 'look', viewMode: 'game', dataSubTab: 'look' },
       { id: 'apps', viewMode: 'apps' },
+      { id: 'sounds', viewMode: 'game', dataSubTab: 'sounds' },
       { id: 'seed', viewMode: 'seed' },
     ],
   },
@@ -43,6 +44,11 @@ export function locate(viewMode, dataSubTab) {
       (x) =>
         x.viewMode === viewMode && (!x.dataSubTab || [x.dataSubTab, x.also].includes(dataSubTab)),
     )
+    if (tab) return { section, tab }
+  }
+  // `dataSubTab` may still name a tab of the page being left.
+  for (const section of SECTIONS) {
+    const tab = section.tabs.find((x) => x.viewMode === viewMode)
     if (tab) return { section, tab }
   }
   return { section: SECTIONS[0], tab: SECTIONS[0].tabs[0] }

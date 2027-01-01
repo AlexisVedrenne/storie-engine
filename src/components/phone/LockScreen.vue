@@ -32,7 +32,7 @@ const phone = usePhoneStore()
 const story = useStoryStore()
 const { t } = useI18n()
 
-// game.lockWallpaper (see GameForm.vue) — falls back to game.wallpaper
+// game.lockWallpaper (see PhoneLook.vue) — falls back to game.wallpaper
 // (the home-screen image) when unset, so every project saved before this
 // field existed keeps its current look with zero migration. When set,
 // replaces the default gradient+mesh look below (::before/::after get

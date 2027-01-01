@@ -65,10 +65,11 @@ defineProps({
   // Narrow windows: icon above a short name, same order and same place.
   compact: { type: Boolean, default: false },
 })
-const emit = defineEmits(['go', 'open-settings', 'open-concepts', 'switch-project'])
+const emit = defineEmits(['go', 'open-game', 'open-settings', 'open-concepts', 'switch-project'])
 const { t } = useEditorI18n()
 
 const PROJECT_ITEMS = [
+  { event: 'open-game', key: 'game', icon: 'tune' },
   { event: 'open-settings', key: 'settings', icon: 'settings' },
   { event: 'open-concepts', key: 'concepts', icon: 'menu_book' },
   { event: 'switch-project', key: 'switchProject', icon: 'folder_open' },

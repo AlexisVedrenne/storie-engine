@@ -17,7 +17,7 @@
 import { useStoryStore } from "@/engine/stores/story";
 import { resolveAssetUrl } from "@/engine/assets";
 
-// Exported so the editor (GameForm.vue's Sons section) can play the
+// Exported so the editor (PhoneSounds.vue's Sons section) can play the
 // bundled default for a slot before/instead of overriding it — same paths
 // getAudio() falls back to when a project sets no override.
 export const SOUND_FILES = {
@@ -43,7 +43,7 @@ export const SOUND_FILES = {
 // to pause (a loop like the ringtone needs a stable handle).
 //
 // Keyed on {audio, url} rather than just the Audio element: a project can
-// override any of these 15 sounds (game.sounds, see GameForm.vue) with its
+// override any of these 15 sounds (game.sounds, see PhoneSounds.vue) with its
 // own asset, and that override can change mid-session (edited in the Game
 // tab, previewed again) — comparing the resolved url on every getAudio()
 // call and rebuilding only when it actually changed means the override

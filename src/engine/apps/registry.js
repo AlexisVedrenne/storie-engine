@@ -26,10 +26,10 @@
 // and src/engine wholesale, then runs its own `quasar build` on that copy).
 // A contributed app added to the editor's own source is therefore shipped
 // in every exported game from that point on (until toggled off per-project
-// via game.disabledApps, see GameForm.vue's "Applications" panel).
+// via game.disabledApps, see PhoneApps.vue's "Applications" panel).
 //
 // Every consumer (PhoneShell.vue, HomeScreen.vue, SetupWizard.vue,
-// GameForm.vue) reads APP_REGISTRY — none of them hardcode the app list
+// PhoneApps.vue) reads APP_REGISTRY — none of them hardcode the app list
 // anymore.
 const manifestModules = import.meta.glob('/src/components/apps/*/manifest.js', { eager: true })
 const componentModules = import.meta.glob('/src/components/apps/*/App.vue', { eager: true })

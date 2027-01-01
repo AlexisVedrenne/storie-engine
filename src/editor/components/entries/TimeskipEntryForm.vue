@@ -96,7 +96,7 @@ const props = defineProps({ entry: { type: Object, required: true } })
 const labelInputRef = ref(null)
 
 // Every app (built-in + this project's own custom ones), same catalog/order
-// GameForm.vue's own Applications panel lists — "land directly on an app"
+// PhoneApps.vue's own Applications panel lists — "land directly on an app"
 // makes sense for any of them, not just custom ones.
 function appLabel(app) {
   return app.labelKey ? storyT(app.labelKey) : app.label

@@ -78,8 +78,12 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 - [ ] Prévenir si une valeur comme `{argent}` manque dans la traduction.
 
 ### Téléphone
+- [x] Apparence : les vrais écrans du jeu en petit, réglés dessous (`PhoneLook.vue`, `PhoneGlimpse.vue`).
+- [x] Applis : ranger (glisser ou flèches), masquer, créer, importer, exporter (`PhoneApps.vue`). Sons (`PhoneSounds.vue`).
+- [x] Réglages du jeu (titre, icône, premier chapitre, contenu adulte, crédits) dans le menu du projet.
+- [ ] « Déjà présent au début » : refaire la page d’après la maquette.
 - [ ] Modifier un bloc directement sur le téléphone, le glisser d'un cadre à l'autre, placer les lieux sur le plan.
-- [ ] Prévenir quand une appli masquée est encore utilisée par l'histoire.
+- [x] Prévenir quand une appli masquée est encore utilisée par l'histoire.
 - [ ] Signaler un écran ou une fenêtre que rien n'ouvre.
 - [ ] Modèles de départ pour une nouvelle appli ; reprendre le style d'une autre appli.
 - [ ] Renommer une appli met à jour ses usages.

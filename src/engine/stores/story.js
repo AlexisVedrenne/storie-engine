@@ -405,7 +405,7 @@ export const useStoryStore = defineStore('story', {
     gameConfig: (state) => state.project?.gameConfig ?? { title: '' },
 
     // Every built-in app, in the project's custom order if it's saved one
-    // (GameForm.vue's draggable Applications panel writes game.appOrder) —
+    // (PhoneApps.vue's draggable Applications panel writes game.appOrder) —
     // includes disabled apps too, since the panel itself needs to show and
     // reorder those as well. See appOrder.js's own comment.
     // Built-in apps (APP_REGISTRY, code-defined) plus this project's own
@@ -413,7 +413,7 @@ export const useStoryStore = defineStore('story', {
     // see src-electron/ipc/customApps.js / docs on the "Apps" editor tab),
     // normalized to the same shape so every existing consumer (this
     // store's own orderedApps/enabledAppIds, PhoneShell.vue, HomeScreen.vue,
-    // SetupWizard.vue, GameForm.vue) treats them identically. `component` is
+    // SetupWizard.vue, PhoneApps.vue) treats them identically. `component` is
     // the SAME shared CustomAppRenderer instance for every custom app, one
     // generic interpreter driven by that app's own block data at render
     // time — same precedent as InteractionPlayer.vue for interactions.
@@ -1030,7 +1030,7 @@ export const useStoryStore = defineStore('story', {
         }
 
         // An entry whose app was disabled after it was authored (game.
-        // disabledApps, see GameForm.vue's "Applications" panel) stays in
+        // disabledApps, see PhoneApps.vue's "Applications" panel) stays in
         // the chapter's data untouched — the author might re-enable the app
         // later, or is fixing content elsewhere first — but must not play
         // out at runtime for an app that no longer exists on the phone.

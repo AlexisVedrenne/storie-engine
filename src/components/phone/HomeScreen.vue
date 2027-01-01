@@ -48,8 +48,8 @@ const wallpaperStyle = computed(() =>
 // Which apps show up at all, and in what order, comes from story.orderedApps
 // (the project's custom drag-reordered sequence if it saved one, manifest
 // order otherwise — see appOrder.js), filtered down to enabledAppIds — see
-// GameForm.vue's draggable "Applications" panel.
-// game.socialAppName (see GameForm.vue) — overrides the social app's
+// PhoneApps.vue's draggable "Applications" panel.
+// game.socialAppName (see PhoneLook.vue) — overrides the social app's
 // displayed name; falls back to its translated manifest label otherwise.
 const apps = computed(() =>
   story.orderedApps.filter((app) => story.enabledAppIds.includes(app.id)).map((app) => ({

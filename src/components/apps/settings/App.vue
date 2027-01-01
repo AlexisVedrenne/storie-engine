@@ -279,7 +279,7 @@ const brightness = ref(70)
 
 const estimatedHours = computed(() => `${Math.max(1, Math.round(story.battery / 12))} h`)
 
-// game.osName (see GameForm.vue) — fictional phone OS brand name, shown
+// game.osName (see PhoneLook.vue) — fictional phone OS brand name, shown
 // here and on BootScreen.vue. Falls back to the engine's default so every
 // project saved before this field existed keeps its current look.
 const osName = computed(() => story.gameConfig?.osName || 'PhoneOS')

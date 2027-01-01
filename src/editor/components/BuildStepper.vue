@@ -233,7 +233,7 @@ async function startBuild() {
       bumpType: bumpType.value,
       // Spread — targetIds.value is a Vue-reactive array (q-option-group's
       // v-model), and Electron IPC's structured clone rejects Vue Proxies
-      // (same class of bug as GameForm.vue/EditorPage.vue's manifest save,
+      // (same class of bug as GameSettingsDialog.vue/EditorPage.vue's manifest save,
       // see their own comments). Spreading into a plain array of primitive
       // strings is enough here (no nested objects to deep-clone).
       targetIds: [...targetIds.value],

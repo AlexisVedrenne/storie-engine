@@ -96,7 +96,7 @@ import { useEditorI18n } from '@/editor/i18n'
 
 const { t } = useEditorI18n()
 
-// `game` — same prop signature as GameForm.vue (story.project.gameConfig),
+// `game` — same prop signature as PhoneLook.vue (story.project.gameConfig),
 // mutated directly for the write side (flag labels). The read side (which
 // flags exist, their observed type/range) is collectFlags(story.project)
 // computed locally, NOT a story.js getter — story.js ships wholesale into

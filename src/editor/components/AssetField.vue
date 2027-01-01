@@ -65,9 +65,9 @@ const props = defineProps({
   // fields with no natural contact context, which import to assets/ root.
   contactId: { type: String, default: '' },
   // Engine-bundled sound to preview/play when no override is set (see
-  // GameForm.vue's Sons section) — lets one AssetField instance stand in for
+  // PhoneSounds.vue's Sons section) — lets one AssetField instance stand in for
   // both "here's the current default" and "here's your override" instead of
-  // GameForm stacking two separate blocks per sound (docs/ui-design-principles.md).
+  // PhoneSounds stacking two separate blocks per sound (docs/ui-design-principles.md).
   fallbackAudioSrc: { type: String, default: '' },
   // Which file-type filter the native picker (browse/import) opens with —
   // 'images' (default) for the many narrative image fields, 'audio' for
@@ -81,7 +81,7 @@ const error = ref('')
 
 // Shown-file preview branches by type (image thumbnail / playable audio /
 // generic file row) instead of always assuming an image — this field is
-// now also used for sound overrides (see GameForm.vue's Sons section).
+// now also used for sound overrides (see PhoneSounds.vue's Sons section).
 const category = computed(() => (props.modelValue ? categorizeAsset(props.modelValue) : ''))
 
 function clear() {

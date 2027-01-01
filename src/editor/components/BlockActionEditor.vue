@@ -191,7 +191,7 @@ import { useEditorI18n } from '@/editor/i18n'
 const { t } = useEditorI18n()
 // Runtime vue-i18n instance (not useEditorI18n's editor-chrome tree) —
 // resolves a native app's player-facing `labelKey` for the openApp target
-// picker, same precedent as GameForm.vue's own `storyT`/`appLabel`.
+// picker, same precedent as PhoneApps.vue's own `storyT`/`appLabel`.
 const { t: storyT } = useI18n()
 const story = useStoryStore()
 

@@ -116,7 +116,7 @@ export function useCloudSync() {
 
   // La cible cloud du projet vit dans project.json (manifest.cloudSync), pas
   // dans game.js — même patron d'écriture immédiate que entryChapterId dans
-  // GameForm.vue (project:saveManifest, pas le flux autosave/dirty générique
+  // GameSettingsDialog.vue (project:saveManifest, pas le flux autosave/dirty générique
   // de EditorPage.vue).
   function ensureCloudSyncField() {
     if (!story.project.manifest) story.project.manifest = {}

@@ -25,7 +25,7 @@ const story = useStoryStore()
 const phone = usePhoneStore()
 
 const visible = ref(null)
-// Same catalog GameForm.vue's own Applications panel/app chip already reads
+// Same catalog PhoneApps.vue's own Applications panel/app chip already reads
 // icon/iconImage/color from — a notification always carries a real app id
 // (see scheduleMessage/scheduleDm/pushAppMessage), so this is just a lookup,
 // never a new source of app metadata.
