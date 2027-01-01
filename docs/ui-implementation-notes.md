@@ -33,9 +33,9 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 ### Menu et position
 - [x] Menu de gauche fixe : 6 parties, jamais de contenu du jeu dedans. Sous-parties en onglets en haut.
 - [x] Chemin toujours visible pour un chapitre (Histoire › La longue nuit), avec un bouton pour passer à un autre.
-- [ ] Même chemin pour un personnage, une appli, une réaction : à faire avec chaque page, quand sa liste de gauche disparaît.
+- [ ] Même chemin pour une appli, une réaction (fait pour un personnage) : à faire avec chaque page, quand sa liste de gauche disparaît.
 - [x] Bouton « Retour à … » après une recherche. Il remet exactement l'écran quitté.
-- [ ] Même bouton pour les futurs liens « Où est-ce utilisé ? ».
+- [x] Même bouton pour les liens « Où est-ce utilisé ? » (fait sur la page Personnages, à reprendre ailleurs).
 - [x] Nouvelles couleurs et polices dans tout l'éditeur. Le téléphone garde celles du jeu.
 
 ### Histoire : plan des chapitres
@@ -59,6 +59,12 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 - [ ] Retirer la vue « Liste » quand le schéma est validé à l’usage. `TimelineEditor.vue` et ses formulaires servent encore aux réactions : les supprimer avec cette page.
 - [ ] « Vidéo courte » n’affiche que des images dans le jeu (`ReelsScreen.vue`) : lire une vraie vidéo, ou changer ce nom.
 - [ ] `ChapterEndScreenForm.vue` ajoute un `endScreen` vide au chapitre dès qu’il s’affiche (vue Liste) : disparaît avec elle.
+
+### Personnages
+- [x] Une seule page : tout le monde en cartes, puis la fiche modifiée directement comme le joueur la verra (`PeoplePage.vue`). Groupes sur la même page.
+- [x] « Où apparaît… » avec un lien vers chaque passage, qui s’ouvre et s’entoure dans le schéma (`src/project/personUses.js`).
+- [x] Suppression refusée si le nom sert encore. L’ancienne vérification oubliait les conversations Pixly à deux, les réactions, les applis et les sauts dans le temps.
+- [ ] « Remplacer partout par… » : touche plusieurs fichiers à la fois, prévoir une annulation qui les remet tous.
 
 ### Images et sons
 - [ ] Renommer, déplacer et remplacer un fichier en mettant à jour tous ses usages. Aujourd'hui : importer, créer un dossier, supprimer.

@@ -10,10 +10,8 @@ export const SECTIONS = [
   {
     id: 'people',
     icon: 'person_outline',
-    tabs: [
-      { id: 'contacts', viewMode: 'data', dataSubTab: 'contacts' },
-      { id: 'threads', viewMode: 'data', dataSubTab: 'threads' },
-    ],
+    // One page for both: a group is opened from the same place as a character.
+    tabs: [{ id: 'contacts', viewMode: 'data', dataSubTab: 'contacts', also: 'threads' }],
   },
   {
     id: 'phone',
@@ -42,7 +40,8 @@ export const SECTIONS = [
 export function locate(viewMode, dataSubTab) {
   for (const section of SECTIONS) {
     const tab = section.tabs.find(
-      (x) => x.viewMode === viewMode && (!x.dataSubTab || x.dataSubTab === dataSubTab),
+      (x) =>
+        x.viewMode === viewMode && (!x.dataSubTab || [x.dataSubTab, x.also].includes(dataSubTab)),
     )
     if (tab) return { section, tab }
   }

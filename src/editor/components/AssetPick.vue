@@ -1,9 +1,20 @@
 <template>
   <div class="asset-pick">
-    <PickMenu :model-value="modelValue || null" :options="options" @update:model-value="choose">{{
-      name || none
-    }}</PickMenu>
-    <img v-if="category === 'image'" class="preview" :src="resolveAssetUrl(modelValue)" alt="" />
+    <PickMenu
+      :plain="bare"
+      :aria-label="label || undefined"
+      :model-value="modelValue || null"
+      :options="options"
+      @update:model-value="choose"
+      ><slot>{{ name || none }}</slot></PickMenu
+    >
+    <template v-if="bare" />
+    <img
+      v-else-if="category === 'image'"
+      class="preview"
+      :src="resolveAssetUrl(modelValue)"
+      alt=""
+    />
     <video
       v-else-if="category === 'video'"
       class="preview"
@@ -33,6 +44,11 @@ const props = defineProps({
   // What can go there, among 'image', 'video' and 'audio'.
   kinds: { type: Array, default: () => ['image'] },
   none: { type: String, required: true },
+  // Only the button, with the default slot as its content: no preview.
+  bare: { type: Boolean, default: false },
+  label: { type: String, default: '' },
+  // { path, label }: a shortcut to a file already chosen elsewhere.
+  sameAs: { type: Object, default: null },
   // Whose file it is: an import goes in that person's folder.
   contactId: { type: String, default: '' },
 })
@@ -43,6 +59,7 @@ const { files, refresh } = useAssetLibrary()
 
 const IMPORT = '+import'
 const REMOVE = '+remove'
+const SAME = '+same'
 const fileName = (path) => path.split('/').pop()
 const name = computed(() => fileName(props.modelValue || ''))
 const category = computed(() => (props.modelValue ? categorizeAsset(props.modelValue) : ''))
@@ -62,6 +79,9 @@ const options = computed(() => {
   }
   return [
     { value: IMPORT, label: t('assetPick.import') },
+    ...(props.sameAs && props.sameAs.path !== props.modelValue
+      ? [{ value: SAME, label: props.sameAs.label }]
+      : []),
     ...(props.modelValue ? [{ value: REMOVE, label: t('assetPick.remove'), danger: true }] : []),
     ...[...folders]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -74,6 +94,7 @@ onMounted(() => refresh().catch(() => {}))
 
 async function choose(value) {
   if (value === REMOVE) emit('update:modelValue', undefined)
+  else if (value === SAME) emit('update:modelValue', props.sameAs.path)
   else if (value !== IMPORT) emit('update:modelValue', value)
   else {
     try {

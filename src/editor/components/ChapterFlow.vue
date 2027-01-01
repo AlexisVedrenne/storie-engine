@@ -404,6 +404,26 @@ provide('chapterFlow', {
   },
 })
 
+// Shows one step, wherever it is hidden: opens the scenes around it and puts
+// it in the middle of the view.
+async function reveal(entry) {
+  const holds = (list) =>
+    list.some((node) => {
+      if (node.kind === 'talk') return node.lines.some((l) => l.entry === entry)
+      if (node.entry === entry) return true
+      return holds(node.nodes || []) || (node.arms || []).some((arm) => holds(arm.nodes))
+    })
+  const around = scenes.value.filter((s) => holds(s.nodes)).map((s) => s.id)
+  opened.value = new Set([...opened.value, ...around])
+  await nextTick()
+  const el = find('text', idOf(entry)) || find('node', idOf(entry))
+  if (!el) return
+  el.scrollIntoView({ block: 'center', inline: 'center' })
+  el.classList.add('revealed')
+  setTimeout(() => el.classList.remove('revealed'), 1800)
+}
+defineExpose({ reveal })
+
 // ---- zoom and position
 const MIN = 0.2
 const MAX = 1.3
@@ -527,6 +547,11 @@ onBeforeUnmount(() => observer?.disconnect())
   width: max-content;
   min-width: 100%;
   padding: 28px 16px 90px;
+}
+
+.flow-sheet :deep(.revealed) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .flow-sheet :deep(.card),

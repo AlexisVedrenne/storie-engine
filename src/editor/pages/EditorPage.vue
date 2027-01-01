@@ -27,13 +27,13 @@
       <div class="workspace">
         <EditorHeader
           :title="sectionName(place.section)"
-          :item="selectedChapterOnScreen ? selectedChapter.title || selectedChapter.id : ''"
-          :siblings="chapterSiblings"
+          :item="itemOnScreen"
+          :siblings="itemSiblings"
           :tabs="headerTabs"
           :current-tab="place.tab.id"
           :back-label="backTarget?.label"
           @up="goToSection(place.section.id)"
-          @pick="(i) => (selectedIndex = i)"
+          @pick="pickItem"
           @tab="goToTab"
           @back="goBack"
         >
@@ -243,6 +243,7 @@
 
                       <template v-if="chapterView === 'flow'">
                         <ChapterFlow
+                          ref="chapterFlowRef"
                           class="chapter-flow-slot"
                           :chapter="selectedChapter"
                           @open="openChapter"
@@ -263,6 +264,19 @@
                   </div>
                 </template>
               </q-splitter>
+            </div>
+          </transition>
+
+          <transition name="pane-fade">
+            <div v-if="peopleActive" class="people-fullscreen">
+              <PeoplePage
+                :list="dataSubTab"
+                :index="dataSubTab === 'threads' ? selectedThreadIndex : selectedContactIndex"
+                @open="openPerson"
+                @follow="followUse"
+                @checkpoint="resyncUndoHistory"
+                @undo="undo"
+              />
             </div>
           </transition>
 
@@ -331,11 +345,6 @@
                 </q-tab-panel>
                 <q-tab-panel name="data">
                   <EntitySchemaList v-if="dataSubTab === 'schemas'" v-model="selectedSchemaIndex" />
-                  <ContactList
-                    v-else-if="dataSubTab === 'contacts'"
-                    v-model="selectedContactIndex"
-                  />
-                  <ThreadList v-else-if="dataSubTab === 'threads'" v-model="selectedThreadIndex" />
                 </q-tab-panel>
                 <q-tab-panel name="game" />
                 <q-tab-panel name="assets">
@@ -406,20 +415,6 @@
                         <div v-else class="empty-state">
                           <q-icon name="dataset" size="40px" />
                           {{ t('editorPage.schemasEmptyState') }}
-                        </div>
-                      </template>
-                      <template v-else-if="dataSubTab === 'contacts'">
-                        <ContactForm v-if="selectedContact" :contact="selectedContact" />
-                        <div v-else class="empty-state">
-                          <q-icon name="contacts" size="40px" />
-                          {{ t('editorPage.contactsEmptyState') }}
-                        </div>
-                      </template>
-                      <template v-else-if="dataSubTab === 'threads'">
-                        <ThreadForm v-if="selectedThread" :thread="selectedThread" />
-                        <div v-else class="empty-state">
-                          <q-icon name="groups" size="40px" />
-                          {{ t('editorPage.threadsEmptyState') }}
                         </div>
                       </template>
                     </q-tab-panel>
@@ -554,10 +549,7 @@ import ChapterGraph from '@/editor/components/ChapterGraph.vue'
 import TimelineEditor from '@/editor/components/TimelineEditor.vue'
 import ChapterFlow from '@/editor/components/ChapterFlow.vue'
 import ChapterEndScreenForm from '@/editor/components/ChapterEndScreenForm.vue'
-import ContactList from '@/editor/components/ContactList.vue'
-import ContactForm from '@/editor/components/ContactForm.vue'
-import ThreadList from '@/editor/components/ThreadList.vue'
-import ThreadForm from '@/editor/components/ThreadForm.vue'
+import PeoplePage from '@/editor/components/PeoplePage.vue'
 import GameForm from '@/editor/components/GameForm.vue'
 import FlagsPanel from '@/editor/components/FlagsPanel.vue'
 import EventList from '@/editor/components/EventList.vue'
@@ -669,11 +661,12 @@ const isEndingChapter = computed(() => !selectedChapter.value?.next?.length)
 const graphActive = computed(
   () => !focusPreview.value && viewMode.value === 'chapters' && !selectedChapter.value,
 )
-const selectedContactIndex = ref(0)
+// null: the page shows everyone.
+const selectedContactIndex = ref(null)
 const selectedContact = computed(
   () => story.project?.contacts?.[selectedContactIndex.value] || null,
 )
-const selectedThreadIndex = ref(0)
+const selectedThreadIndex = ref(null)
 const selectedThread = computed(() => story.project?.threads?.[selectedThreadIndex.value] || null)
 const selectedEventIndex = ref(0)
 const selectedEvent = computed(
@@ -830,10 +823,12 @@ function navigateToResource(descriptor, hint) {
     case 'contacts':
       viewMode.value = 'data'
       dataSubTab.value = 'contacts'
+      if (hint?.contactIndex !== undefined) selectedContactIndex.value = hint.contactIndex
       return true
     case 'threads':
       viewMode.value = 'data'
       dataSubTab.value = 'threads'
+      if (hint?.threadIndex !== undefined) selectedThreadIndex.value = hint.threadIndex
       return true
     case 'game':
       // navHint picks the right sub-tab/row (Jeu/Réactions/Interactions/
@@ -889,11 +884,11 @@ function navigateToResource(descriptor, hint) {
 // Non-identity context captured alongside a history entry — see
 // navigateToResource's 'game' case for why this exists (Jeu/Réactions/
 // Interactions/Données-schémas-et-flags share one descriptor but need
-// different sub-tab navigation). Données' 'contacts'/'threads' sub-tabs
-// don't need an entry here — they resolve to their OWN descriptor kind
-// ('contacts'/'threads', not 'game'), which navigateToResource already
-// routes straight back to the Données tab on its own.
+// different sub-tab navigation).
 function currentNavHint() {
+  if (peopleActive.value) {
+    return { contactIndex: selectedContactIndex.value, threadIndex: selectedThreadIndex.value }
+  }
   if (viewMode.value === 'reactions' && reactionsSubTab.value === 'events') {
     return { viewMode: 'events', eventIndex: selectedEventIndex.value }
   }
@@ -922,13 +917,79 @@ const headerTabs = computed(() =>
 const selectedChapterOnScreen = computed(
   () => viewMode.value === 'chapters' && !!selectedChapter.value,
 )
-const chapterSiblings = computed(() =>
-  (story.project?.chapters || []).map((c, i) => ({
+// ---- characters and groups, one page for both (PeoplePage.vue)
+const peopleActive = computed(
+  () =>
+    !focusPreview.value &&
+    viewMode.value === 'data' &&
+    ['contacts', 'threads'].includes(dataSubTab.value),
+)
+const selectedPerson = computed(() => {
+  if (viewMode.value !== 'data') return null
+  return { contacts: selectedContact, threads: selectedThread }[dataSubTab.value]?.value || null
+})
+function openPerson(list, index) {
+  dataSubTab.value = list
+  selectedContactIndex.value = list === 'contacts' ? index : null
+  selectedThreadIndex.value = list === 'threads' ? index : null
+}
+const personName = (p) => (p.id === 'me' ? t('chapterFlow.player') : p.name || p.id)
+
+// What is open inside the section, and the others it can be swapped for.
+const itemOnScreen = computed(() => {
+  if (selectedChapterOnScreen.value) return selectedChapter.value.title || selectedChapter.value.id
+  return selectedPerson.value ? personName(selectedPerson.value) : ''
+})
+const itemSiblings = computed(() => {
+  const { chapters = [], contacts = [], threads = [] } = story.project || {}
+  if (selectedPerson.value) {
+    return [...contacts, ...threads].map((p, i) => ({
+      value: i,
+      label: personName(p),
+      active: p === selectedPerson.value,
+    }))
+  }
+  return chapters.map((c, i) => ({
     value: i,
     label: c.title || c.id,
     active: i === selectedIndex.value,
-  })),
-)
+  }))
+})
+function pickItem(i) {
+  if (!selectedPerson.value) {
+    selectedIndex.value = i
+    return
+  }
+  const people = story.project.contacts.length
+  if (i < people) openPerson('contacts', i)
+  else openPerson('threads', i - people)
+}
+
+// From "where is it used" to the exact place. See personUses().
+const chapterFlowRef = ref(null)
+async function followUse(use) {
+  const index = use.index
+  const [descriptor, hint] = {
+    chapter: () => [{ kind: 'chapter', id: use.chapterId }],
+    link: () => [{ kind: 'chapter', id: use.chapterId }],
+    group: () => [{ kind: 'threads' }, { threadIndex: index }],
+    seed: () => [{ kind: 'seed', bucket: use.bucket }],
+    reaction: () => [
+      { kind: 'game' },
+      { viewMode: use.list, eventIndex: index, automationIndex: index },
+    ],
+    app: () => [{ kind: 'app', id: use.appId }],
+    settings: () => [{ kind: 'game' }],
+  }[use.kind]()
+  followLink(descriptor, hint)
+  // The condition of a way out is on the map, not in the chapter.
+  if (use.kind === 'link') selectedIndex.value = null
+  if (use.kind !== 'chapter') return
+  chapterView.value = 'flow'
+  await nextTick()
+  // After the diagram has found its zoom.
+  setTimeout(() => chapterFlowRef.value?.reveal(use.entry), 60)
+}
 
 // A chapter as a diagram, or as the list it is still written in.
 const chapterView = ref(localStorage.getItem(CHAPTER_VIEW_KEY) === 'list' ? 'list' : 'flow')
@@ -953,6 +1014,7 @@ function goToSection(id) {
   backTarget.value = null
   focusPreview.value = false
   if (id === 'story') selectedIndex.value = null
+  if (id === 'people') openPerson('contacts', null)
   showTab(section.tabs[0])
 }
 
@@ -986,7 +1048,7 @@ function capturePlace() {
   return Object.fromEntries(Object.entries(PLACE_REFS).map(([key, r]) => [key, r.value]))
 }
 function placeLabel() {
-  if (selectedChapterOnScreen.value) return selectedChapter.value.title || selectedChapter.value.id
+  if (itemOnScreen.value) return itemOnScreen.value
   const { section, tab } = place.value
   return section.tabs.length > 1 ? tabName(tab) : sectionName(section)
 }
@@ -1687,6 +1749,7 @@ async function openBuildStepper() {
   display: flex;
 }
 
+.people-fullscreen,
 .graph-fullscreen,
 .chapter-page-fullscreen {
   position: absolute;

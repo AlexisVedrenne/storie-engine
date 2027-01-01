@@ -57,18 +57,19 @@ export function searchProject(project, query) {
     }
   }
 
-  for (const contact of project.contacts || []) {
+  for (const [contactIndex, contact] of (project.contacts || []).entries()) {
     if (matches(q, contact.name, contact.bio, contact.pseudo, contact.id)) {
       results.push({
         kind: 'contact',
         label: contact.name || contact.id,
         context: 'Contact',
         descriptor: { kind: 'contacts' },
+        navHint: { contactIndex },
       })
     }
   }
 
-  for (const thread of project.threads || []) {
+  for (const [threadIndex, thread] of (project.threads || []).entries()) {
     // A 1:1 thread has no name of its own (see story.js's findThread
     // fallback) — nothing here to match beyond the contact, already
     // searched above.
@@ -79,6 +80,7 @@ export function searchProject(project, query) {
         label: thread.name || thread.id,
         context: 'Groupe',
         descriptor: { kind: 'threads' },
+        navHint: { threadIndex },
       })
     }
   }

@@ -116,7 +116,7 @@
             size="sm"
             @click="game.accentColor = undefined"
           >
-            <q-tooltip>{{ t('contactForm.resetColor') }}</q-tooltip>
+            <q-tooltip>{{ t('people.resetColor') }}</q-tooltip>
           </q-btn>
         </div>
 
@@ -140,7 +140,7 @@
             size="sm"
             @click="game.caseColor = undefined"
           >
-            <q-tooltip>{{ t('contactForm.resetColor') }}</q-tooltip>
+            <q-tooltip>{{ t('people.resetColor') }}</q-tooltip>
           </q-btn>
         </div>
       </div>

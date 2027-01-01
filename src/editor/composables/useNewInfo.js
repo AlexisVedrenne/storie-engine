@@ -4,6 +4,7 @@ import { Dialog, Notify } from 'quasar'
 import { useStoryStore } from '@/engine/stores/story'
 import { collectFlags } from '@/project/collectFlags'
 import { serializeGame } from '@/project/serializeChapter'
+import { uniqueId } from '@/editor/utils/uniqueId'
 import { useEditorI18n } from '@/editor/i18n'
 
 export function useNewInfo() {
@@ -20,16 +21,11 @@ export function useNewInfo() {
       const label = raw.trim()
       const game = story.project.gameConfig
       if (!game.flags) game.flags = {}
-      const base =
-        label
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, '') || 'info'
-      const used = new Set(collectFlags(story.project).map((f) => f.key))
-      let key = base
-      for (let n = 2; used.has(key); n++) key = `${base}-${n}`
+      const key = uniqueId(
+        label,
+        collectFlags(story.project).map((f) => f.key),
+        'info',
+      )
       game.flags[key] = { label, boolean: true }
       onCreated(key)
       // game.js is its own file, not the one the sentence is saved with.
