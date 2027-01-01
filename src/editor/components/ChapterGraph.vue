@@ -1,15 +1,27 @@
 <template>
   <div class="chapter-graph">
-    <q-btn
-      class="new-chapter-fab"
-      dense
-      unelevated
-      no-caps
-      icon="add"
-      :label="t('chapterGraph.newChapter')"
-      color="primary"
-      @click="newChapterDialog = true"
-    />
+    <div class="map-toolbar">
+      <q-btn
+        dense
+        unelevated
+        no-caps
+        icon="add"
+        :label="t('chapterGraph.newChapter')"
+        color="primary"
+        @click="newChapterDialog = true"
+      />
+      <q-btn
+        v-if="chapters.length > 1"
+        dense
+        outline
+        no-caps
+        :label="t('chapterMap.tidy')"
+        @click="tidy"
+      >
+        <q-tooltip>{{ t('chapterMap.tidyHint') }}</q-tooltip>
+      </q-btn>
+      <span v-if="chapters.length" class="map-hint">{{ t('chapterMap.hint') }}</span>
+    </div>
 
     <!-- First thing a brand-new project shows — an empty canvas with only a
          floating "+" button explained nothing about what a chapter even is.
@@ -29,14 +41,20 @@
 
     <VueFlow
       :nodes="displayNodes"
-      :edges="graph.edges"
+      :edges="displayEdges"
       :node-types="nodeTypes"
+      :edge-types="edgeTypes"
       :nodes-draggable="true"
       :nodes-connectable="true"
       :edges-updatable="false"
-      :edges-focusable="true"
+      :edges-focusable="false"
+      :connect-on-click="false"
+      :min-zoom="0.2"
       class="flow"
+      @nodes-initialized="showOnce"
       @connect="onConnect"
+      @connect-start="onConnectStart"
+      @connect-end="onConnectEnd"
       @node-drag-stop="onNodeDragStop"
       @edge-click="onEdgeClick"
       @pane-context-menu="onPaneContextMenu"
@@ -48,9 +66,19 @@
       <q-card class="new-chapter-card">
         <q-card-section>
           <div class="text-subtitle1">{{ t('chapterGraph.newChapter') }}</div>
-          <q-input dense outlined ref="newTitleInputRef" :label="t('chapterGraph.titleLabel')" v-model="newTitle" class="q-mt-sm" autofocus>
+          <q-input
+            dense
+            outlined
+            ref="newTitleInputRef"
+            :label="t('chapterGraph.titleLabel')"
+            v-model="newTitle"
+            class="q-mt-sm"
+            autofocus
+          >
             <template #append>
-              <EmojiPickerBtn @pick="(e) => (newTitle = insertEmojiAtCaret(newTitleInputRef, newTitle, e))" />
+              <EmojiPickerBtn
+                @pick="(e) => (newTitle = insertEmojiAtCaret(newTitleInputRef, newTitle, e))"
+              />
             </template>
           </q-input>
         </q-card-section>
@@ -67,48 +95,11 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
-
-    <!-- Editing an arrow's condition — same RequiresBuilder used everywhere
-         else (chapter.requires used to bind here before routes/chapter-level
-         requires were removed; now it's the edge itself, chapter.next[i]).
-         Commits on @hide (fires on ANY dismissal — Escape, backdrop click,
-         either button), not just an explicit button click: typing a new
-         flag then dismissing any other way used to silently lose it. -->
-    <q-dialog v-model="edgeDialogOpen" @hide="onEdgeDialogHide">
-      <q-card class="edge-dialog-card">
-        <q-card-section>
-          <q-input
-            dense
-            outlined
-            ref="edgeLabelInputRef"
-            :label="t('chapterGraph.edgeLabelField')"
-            v-model="edgeDraft.label"
-            :hint="t('chapterGraph.edgeLabelHint')"
-          >
-            <template #append>
-              <EmojiPickerBtn @pick="(e) => (edgeDraft.label = insertEmojiAtCaret(edgeLabelInputRef, edgeDraft.label, e))" />
-            </template>
-          </q-input>
-          <div class="text-subtitle1 q-mt-md">{{ t('chapterGraph.edgeConditionTitle') }}</div>
-          <RequiresBuilder v-model="edgeDraft.requires" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn
-            flat
-            :label="t('chapterGraph.deleteEdge')"
-            color="negative"
-            class="delete-edge-btn"
-            @click="deleteEdge"
-          />
-          <q-btn flat :label="t('common.close')" color="primary" v-close-popup />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, markRaw, nextTick, reactive, ref, watch } from 'vue'
+import { computed, markRaw, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Controls } from '@vue-flow/controls'
 import '@vue-flow/core/dist/style.css'
@@ -116,10 +107,15 @@ import '@vue-flow/core/dist/theme-default.css'
 import '@vue-flow/controls/dist/style.css'
 import { Dialog, Notify } from 'quasar'
 import { useStoryStore } from '@/engine/stores/story'
-import { buildChapterGraph } from '@/project/chapterGraph'
+import {
+  buildChapterGraph,
+  chapterContent,
+  newLinkIndex,
+  tidyPositions,
+} from '@/project/chapterGraph'
 import { serializeChapter } from '@/project/serializeChapter'
 import ChapterGraphNode from '@/editor/components/ChapterGraphNode.vue'
-import RequiresBuilder from '@/editor/components/RequiresBuilder.vue'
+import ChapterGraphEdge from '@/editor/components/ChapterGraphEdge.vue'
 import EmojiPickerBtn from '@/components/shared/EmojiPickerBtn.vue'
 import { insertEmojiAtCaret } from '@/components/shared/emojiInsert'
 import { useEditorI18n } from '@/editor/i18n'
@@ -137,21 +133,46 @@ const { t } = useEditorI18n()
 // (from another main tab, or "← Retour au graphe") left the pan/zoom
 // wherever it happened to be. Re-fitting on every `active` transition
 // instead covers both cases with one mechanism.
-const props = defineProps({ modelValue: { default: null }, active: { type: Boolean, default: true } })
+const props = defineProps({
+  modelValue: { default: null },
+  active: { type: Boolean, default: true },
+})
 const emit = defineEmits(['update:modelValue', 'preview-from'])
 const story = useStoryStore()
-const { fitView, screenToFlowCoordinate } = useVueFlow()
+const { fitView, screenToFlowCoordinate, getViewport, setViewport, dimensions } = useVueFlow()
 
+// Below this zoom the cards can no longer be read.
+const READABLE_ZOOM = 0.7
+
+// The whole map if it stays readable, otherwise its beginning. This component
+// stays mounted while hidden, so coming back from a chapter finds the map
+// exactly as it was left.
+async function showMap(duration = 0) {
+  await fitView({ padding: 0.1, maxZoom: 1, duration: 0 })
+  if (getViewport().zoom >= READABLE_ZOOM) return
+  const start = graph.value.nodes.find((n) => n.data.isStart)
+  if (!start) return
+  setViewport(
+    {
+      x: 40 - start.position.x * READABLE_ZOOM,
+      y: dimensions.value.height / 2 - (start.position.y + 44) * READABLE_ZOOM,
+      zoom: READABLE_ZOOM,
+    },
+    { duration },
+  )
+}
+
+// The cards only have a size, which fitView() needs, a little after this
+// component is mounted.
+let shown = false
+function showOnce() {
+  if (shown || !props.active) return
+  shown = true
+  showMap()
+}
 watch(
   () => props.active,
-  (active) => {
-    if (!active) return
-    // wait for the v-show display:none -> block flip to actually land in
-    // the DOM first — fitView() measures the container, which is still
-    // zero-size the instant this watcher fires.
-    nextTick(() => fitView({ duration: 300 }))
-  },
-  { immediate: true },
+  (active) => active && nextTick(showOnce),
 )
 
 const chapters = story.project.chapters
@@ -159,12 +180,13 @@ const chapters = story.project.chapters
 // markRaw — vue-flow's node-types map is read once, no need for the
 // component itself to be reactive (it never changes).
 const nodeTypes = { chapter: markRaw(ChapterGraphNode) }
+const edgeTypes = { chapterLink: markRaw(ChapterGraphEdge) }
 
 // Recomputed whenever chapters (their `next`/`position`/timeline) change —
 // buildChapterGraph is pure (src/project/chapterGraph.js), reading the
 // reactive `chapters` array inside a computed gives fine-grained
 // reactivity for free.
-const graph = computed(() => buildChapterGraph(chapters))
+const graph = computed(() => buildChapterGraph(chapters, story.project.manifest?.entryChapterId))
 
 function findChapter(id) {
   return chapters.find((c) => c.id === id)
@@ -188,16 +210,196 @@ async function persistChapter(chapter) {
   }
 }
 
-// Dragging a new arrow from one node's source handle to another's target
-// handle (the <Handle> anchors already rendered by ChapterGraphNode.vue) —
-// this is the sole way a `next` entry gets created; nothing infers it.
-async function onConnect({ source, target }) {
+// Edits made in a bubble come in bursts: one write once they settle, and at
+// the latest when the bubble closes or the map goes away.
+const pendingSaves = new Map()
+function persistSoon(chapter) {
+  clearTimeout(pendingSaves.get(chapter))
+  pendingSaves.set(
+    chapter,
+    setTimeout(() => flush(chapter), 600),
+  )
+}
+function flush(chapter) {
+  if (!pendingSaves.has(chapter)) return
+  clearTimeout(pendingSaves.get(chapter))
+  pendingSaves.delete(chapter)
+  persistChapter(chapter)
+}
+const flushAll = () => [...pendingSaves.keys()].forEach(flush)
+onBeforeUnmount(flushAll)
+watch(
+  () => props.active,
+  (active) => !active && flushAll(),
+)
+
+// ---- links between chapters
+// Id of the link whose settings are open ("chapter->index").
+const openLink = ref(null)
+const nameOf = (chapter) => chapter?.title || chapter?.id || ''
+const targets = computed(() => chapters.map((c) => ({ value: c.id, label: nameOf(c) })))
+
+// Links `chapter` to `to`, or opens the existing link: two links to the same
+// chapter would only ever use the first one that matches.
+function linkTo(chapter, to) {
+  if (!chapter.next) chapter.next = []
+  let index = chapter.next.findIndex((link) => link.to === to)
+  if (index < 0) {
+    index = newLinkIndex(chapter.next)
+    chapter.next.splice(index, 0, { to })
+    persistSoon(chapter)
+  }
+  // The arrow has to exist before its bubble can be anchored to it.
+  nextTick(() => (openLink.value = `${chapter.id}->${index}`))
+}
+
+async function linkToNew(chapter, position) {
+  const at = position || freeSpotAfter(chapter)
+  const id = await createAt(at)
+  if (id) linkTo(chapter, id)
+}
+
+// Right of the chapter, moved down until nothing is in the way.
+function freeSpotAfter(chapter) {
+  const spots = graph.value.nodes.map((n) => n.position)
+  const from = graph.value.nodes.find((n) => n.id === chapter.id).position
+  const at = { x: from.x + 440, y: from.y }
+  while (spots.some((p) => Math.abs(p.x - at.x) < 230 && Math.abs(p.y - at.y) < 100)) at.y += 120
+  return at
+}
+
+function onConnect({ source, target }) {
   if (source === target) return
   const chapter = findChapter(source)
-  if (!chapter) return
-  if (!chapter.next) chapter.next = []
-  chapter.next.push({ to: target })
-  await persistChapter(chapter)
+  if (chapter) linkTo(chapter, target)
+}
+
+// Dropping an arrow on the empty canvas creates the chapter it leads to.
+let dragFrom = null
+function onConnectStart({ nodeId }) {
+  dragFrom = nodeId
+}
+function onConnectEnd(event) {
+  const chapter = findChapter(dragFrom)
+  dragFrom = null
+  if (!chapter || !event?.target?.classList?.contains('vue-flow__pane')) return
+  const { x, y } = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
+  linkToNew(chapter, { x, y: y - 44 })
+}
+
+const displayEdges = computed(() =>
+  graph.value.edges.map((edge) => {
+    const { chapterId, index, link, count } = edge.data
+    const chapter = findChapter(chapterId)
+    return {
+      ...edge,
+      data: {
+        link,
+        index,
+        count,
+        from: nameOf(chapter),
+        to: nameOf(findChapter(link.to)) || link.to,
+        targets: targets.value.filter((c) => c.value !== chapterId),
+        isOpen: openLink.value === edge.id,
+        onOpen: (open) => {
+          if (open) openLink.value = edge.id
+          else if (openLink.value === edge.id) openLink.value = null
+          if (!open) flush(chapter)
+        },
+        onEdit: (change) => {
+          Object.assign(link, change)
+          persistSoon(chapter)
+        },
+        onMove: (step) => {
+          chapter.next.splice(index + step, 0, ...chapter.next.splice(index, 1))
+          openLink.value = `${chapterId}->${index + step}`
+          persistSoon(chapter)
+        },
+        onRemove: () => removeLink(chapter, index),
+      },
+    }
+  }),
+)
+
+function removeLink(chapter, index) {
+  openLink.value = null
+  const [link] = chapter.next.splice(index, 1)
+  persistChapter(chapter)
+  notifyUndo(t('chapterMap.linkRemoved', { name: nameOf(findChapter(link.to)) || link.to }), () => {
+    chapter.next.splice(index, 0, link)
+    persistChapter(chapter)
+  })
+}
+
+// The map writes to disk as it goes and is outside the editor's undo history
+// (see EditorPage.vue), so what would be tedious to redo offers its own way
+// back.
+function notifyUndo(message, undo) {
+  Notify.create({
+    message,
+    timeout: 7000,
+    actions: [{ label: t('chapterMap.undo'), color: 'primary', handler: undo }],
+  })
+}
+
+function onEdgeClick({ edge }) {
+  openLink.value = edge.id
+}
+
+async function tidy() {
+  const before = new Map(chapters.map((c) => [c.id, c.position]))
+  const apply = async (positions) => {
+    for (const chapter of chapters) {
+      const next = positions.get(chapter.id)
+      const same = next?.x === chapter.position?.x && next?.y === chapter.position?.y
+      if (same) continue
+      if (next) chapter.position = { x: next.x, y: next.y }
+      else delete chapter.position
+      await persistChapter(chapter)
+    }
+    nextTick(() => showMap(300))
+  }
+  await apply(tidyPositions(chapters))
+  notifyUndo(t('chapterMap.tidied'), () => apply(before))
+}
+
+async function startHere(chapter) {
+  const manifest = { ...story.project.manifest, entryChapterId: chapter.id }
+  try {
+    await window.storieAPI.saveManifest({
+      rootPath: story.project.rootPath,
+      manifest: JSON.parse(JSON.stringify(manifest)),
+    })
+    story.project.manifest = manifest
+  } catch (err) {
+    Notify.create({ type: 'negative', message: err.message || String(err) })
+  }
+}
+
+// ---- what each card says. Only refreshed when the map comes back on screen:
+// this component stays mounted while a chapter is being written, and walking
+// every timeline again on each keystroke would be wasted work.
+const contents = ref(new Map())
+watch(
+  [() => props.active, () => chapters.length],
+  ([active]) => {
+    if (active) contents.value = new Map(chapters.map((c) => [c.id, chapterContent(c)]))
+  },
+  { immediate: true },
+)
+function summaryOf(chapter) {
+  const c = contents.value.get(chapter.id)
+  if (!c || c.empty) return t('chapterMap.empty')
+  const names = c.contactIds.slice(0, 3).map((id) => story.getContact(id)?.name || id)
+  const more = c.contactIds.length > 3 ? '…' : ''
+  return [
+    names.length && names.join(', ') + more,
+    c.messages &&
+      t(c.messages > 1 ? 'chapterMap.messages' : 'chapterMap.message', { n: c.messages }),
+    c.choices && t(c.choices > 1 ? 'chapterMap.choices' : 'chapterMap.choice', { n: c.choices }),
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
 
 async function onNodeDragStop({ node }) {
@@ -205,51 +407,6 @@ async function onNodeDragStop({ node }) {
   if (!chapter) return
   chapter.position = { x: node.position.x, y: node.position.y }
   await persistChapter(chapter)
-}
-
-const edgeDialogOpen = ref(false)
-const edgeDraft = reactive({ sourceId: null, index: -1, requires: null, label: '' })
-const edgeLabelInputRef = ref(null)
-// Set right before deleteEdge() closes the dialog — onEdgeDialogHide (fired
-// by the same v-model flip) must NOT then also try to write edgeDraft back
-// onto chapter.next[edgeDraft.index], since that index either no longer
-// exists or (worse) now refers to a different, unrelated edge.
-let edgeDeleted = false
-
-function onEdgeClick({ edge }) {
-  const [, indexStr] = edge.id.split('->')
-  edgeDraft.sourceId = edge.source
-  edgeDraft.index = Number(indexStr)
-  edgeDraft.requires = edge.data?.requires ?? null
-  edgeDraft.label = edge.data?.label || ''
-  edgeDeleted = false
-  edgeDialogOpen.value = true
-}
-
-// Bound to q-dialog's @hide, which fires on every dismissal path (Escape,
-// backdrop click, the "Fermer" button) — not just one explicit button click.
-// It used to be the other way around (only "Fermer"'s own @click committed
-// edgeDraft.requires), so typing a new flag condition and then dismissing
-// the dialog any other way silently discarded it.
-async function onEdgeDialogHide() {
-  if (edgeDeleted) return
-  const chapter = findChapter(edgeDraft.sourceId)
-  const link = chapter?.next?.[edgeDraft.index]
-  if (link) {
-    link.requires = edgeDraft.requires
-    link.label = edgeDraft.label.trim() || undefined
-    await persistChapter(chapter)
-  }
-}
-
-async function deleteEdge() {
-  const chapter = findChapter(edgeDraft.sourceId)
-  if (chapter?.next) {
-    edgeDeleted = true
-    chapter.next.splice(edgeDraft.index, 1)
-    await persistChapter(chapter)
-  }
-  edgeDialogOpen.value = false
 }
 
 function previewFrom(chapter) {
@@ -304,7 +461,9 @@ async function duplicateChapter(chapter) {
   const clone = JSON.parse(JSON.stringify(rest))
   clone.id = id
   clone.title = title
-  clone.position = position ? { x: position.x + 40, y: position.y + 40 } : { x: 40 * chapters.length, y: 40 * (chapters.length % 5) }
+  clone.position = position
+    ? { x: position.x + 40, y: position.y + 40 }
+    : { x: 40 * chapters.length, y: 40 * (chapters.length % 5) }
   const ok = await persistNewChapter(clone)
   if (ok) emit('update:modelValue', chapters.length - 1)
 }
@@ -314,14 +473,14 @@ async function duplicateChapter(chapter) {
 // purpose (it stays a pure, Vue/story-free module).
 const displayNodes = computed(() =>
   graph.value.nodes.map((node) => {
-    const { chapter, isEnding } = node.data
+    const { chapter } = node.data
     const index = chapters.indexOf(chapter)
     return {
       ...node,
       data: {
-        chapter,
-        isEnding,
-        isActive: index === props.modelValue,
+        ...node.data,
+        summary: summaryOf(chapter),
+        targets: targets.value,
         // Reflects the CURRENT preview session only — story.visitedChapterIds
         // resets with every fresh story.startChapter()/preview restart, same
         // scope as the Journal app's own progress rail (which reads the same
@@ -331,6 +490,12 @@ const displayNodes = computed(() =>
         onPreview: () => previewFrom(chapter),
         onDuplicate: () => duplicateChapter(chapter),
         onDelete: () => confirmDelete(chapter),
+        onStartHere: () => startHere(chapter),
+        onLink: (to) => (to ? linkTo(chapter, to) : linkToNew(chapter)),
+        onEndOpen: () => {
+          if (!chapter.endScreen) chapter.endScreen = {}
+        },
+        onEndSave: () => persistChapter(chapter),
       },
     }
   }),
@@ -385,10 +550,14 @@ async function createChapter() {
 // author was doing on the graph; they rename/wire it up in place after.
 async function onPaneContextMenu(event) {
   event.preventDefault()
-  const position = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
+  await createAt(screenToFlowCoordinate({ x: event.clientX, y: event.clientY }))
+}
+
+// Returns the new chapter's id, or null if it could not be written.
+async function createAt(position) {
   const title = t('chapterGraph.newChapter')
   const id = generateChapterId(title, chapters)
-  await persistNewChapter({ id, title, timeline: [], next: [], position })
+  return (await persistNewChapter({ id, title, timeline: [], next: [], position })) ? id : null
 }
 </script>
 
@@ -440,21 +609,33 @@ async function onPaneContextMenu(event) {
   max-width: 34ch;
 }
 
-.new-chapter-fab {
+.map-toolbar {
   position: absolute;
-  top: var(--space-2);
-  left: var(--space-2);
+  top: var(--space-4);
+  left: var(--space-4);
+  right: var(--space-4);
   z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  pointer-events: none;
 }
 
-.new-chapter-card,
-.edge-dialog-card {
+.map-toolbar .q-btn {
+  flex-shrink: 0;
+  padding: 0 var(--space-3);
+  background: var(--color-bg);
+  pointer-events: all;
+}
+
+.map-hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.new-chapter-card {
   min-width: 320px;
   background: var(--color-surface);
   color: var(--color-text);
-}
-
-.delete-edge-btn {
-  margin-right: auto;
 }
 </style>

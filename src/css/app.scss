@@ -115,3 +115,101 @@ html {
     display: none; // Chrome/Safari/new Edge
   }
 }
+
+// Settings of ONE thing, opened right next to it (docs/prototypes/story-page.html):
+// one line per setting, its name on the left and its value on the right.
+.bubble.q-menu {
+  width: 384px;
+  max-width: 92vw;
+  max-height: 80vh;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: #302c38;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+}
+
+.bubble-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 var(--space-1) var(--space-2);
+  font-family: var(--font-title);
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.bubble-rows {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: start;
+  margin: 0;
+
+  dt {
+    padding: 5px 0 5px var(--space-2);
+    color: var(--color-text-muted);
+  }
+
+  dd {
+    min-width: 0;
+    margin: 0;
+  }
+
+  .plain-value {
+    padding: 5px var(--space-2);
+    color: var(--color-text-muted);
+  }
+
+  .text-value {
+    width: 100%;
+    padding: 5px var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-weight: 600;
+    resize: vertical;
+
+    &::placeholder {
+      color: var(--color-text-muted);
+      font-weight: 400;
+      opacity: 1;
+    }
+
+    &:hover {
+      background: var(--color-surface-hover);
+    }
+
+    &:focus {
+      outline: 2px solid var(--color-accent);
+      background: var(--color-bg);
+    }
+  }
+}
+
+.bubble .note {
+  margin: var(--space-2) var(--space-2) 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+
+  &.bad {
+    color: var(--color-danger);
+  }
+}
+
+.bubble-actions {
+  display: flex;
+  align-items: center;
+  margin-top: var(--space-2);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border);
+
+  .grow {
+    flex: 1;
+  }
+}
+
+.pick-menu {
+  max-width: 340px;
+}

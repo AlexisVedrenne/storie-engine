@@ -6,6 +6,7 @@
 // findReferences.js: pure, no Pinia store dependency, usable from a plain
 // button handler.
 
+import { hasAnyCondition } from './conditions'
 import { CUSTOM_ENTRY_TYPE_BY_TYPE } from '@/engine/apps/entryTypeRegistry'
 
 function walkEffectsRequires(refs, requires, effects, label) {
@@ -187,19 +188,6 @@ function appExists(project, id) {
   return (project.customApps || []).some((a) => a.id === id)
 }
 
-// Whether a `requires` object actually constrains anything — an edge with
-// none of these set always passes, i.e. is a genuine unconditional
-// fallback. Mirrors checkConditions()'s own notion of "nothing to check"
-// (engine/stores/story.js), kept local here since this file stays
-// dependency-free from the store (see header comment).
-function hasAnyCondition(requires) {
-  if (!requires) return false
-  if (requires.following && Object.keys(requires.following).length) return true
-  if (requires.flags && Object.keys(requires.flags).length) return true
-  if (requires.collections && Object.keys(requires.collections).length) return true
-  return false
-}
-
 // Small, object-only deep-equal — `requires` is always plain
 // {flags?, following?, collections?} nesting, never an array, so this
 // doesn't need the general-purpose machinery a full deep-equal would.
@@ -212,7 +200,9 @@ function deepEqualPlain(a, b) {
   const aKeys = Object.keys(a)
   const bKeys = Object.keys(b)
   if (aKeys.length !== bKeys.length) return false
-  return aKeys.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqualPlain(a[k], b[k]))
+  return aKeys.every(
+    (k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqualPlain(a[k], b[k]),
+  )
 }
 
 // @param project - story.project: {chapters, threads, seed, manifest}

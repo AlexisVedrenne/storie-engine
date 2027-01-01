@@ -6,40 +6,15 @@
 // connection from anything implicit.
 
 import dagre from '@dagrejs/dagre'
+import { hasAnyCondition } from './conditions'
 
 // Matches ChapterGraphNode.vue's fixed card size — dagre needs real
 // dimensions to place nodes without overlapping.
 const NODE_WIDTH = 220
-const NODE_HEIGHT = 64
-const RANK_GAP_X = 80
+const NODE_HEIGHT = 88
+// Wide enough for the condition written on the arrow.
+const RANK_GAP_X = 220
 const ROW_GAP_Y = 32
-
-// Short human-readable summary of a requires object for an edge's label —
-// e.g. "momTrust≥1" or "suit erwan" — empty string (no label) when the
-// edge is unconditional.
-export function requiresLabel(requires) {
-  if (!requires) return ''
-  const parts = []
-  if (requires.flags) {
-    for (const [key, expected] of Object.entries(requires.flags)) {
-      if (typeof expected === 'boolean') {
-        parts.push(expected ? key : `!${key}`)
-      } else if (expected && typeof expected === 'object') {
-        if ('min' in expected && 'max' in expected) parts.push(`${key} ${expected.min}-${expected.max}`)
-        else if ('min' in expected) parts.push(`${key}≥${expected.min}`)
-        else if ('max' in expected) parts.push(`${key}≤${expected.max}`)
-      } else {
-        parts.push(`${key}=${expected}`)
-      }
-    }
-  }
-  if (requires.following) {
-    for (const [id, expected] of Object.entries(requires.following)) {
-      parts.push(expected ? `suit ${id}` : `ne suit pas ${id}`)
-    }
-  }
-  return parts.join(', ')
-}
 
 // Fallback layout (dagre, Sugiyama-style layered graph, rankdir LR) for
 // chapters that don't have an authored `position` yet (never dragged —
@@ -52,31 +27,89 @@ function fallbackPositions(list, edges, positioned) {
   const unpositioned = list.filter((c) => !positioned.has(c.id))
   if (!unpositioned.length) return new Map()
 
-  const g = new dagre.graphlib.Graph()
-  g.setGraph({ rankdir: 'LR', nodesep: ROW_GAP_Y, ranksep: RANK_GAP_X })
-  g.setDefaultEdgeLabel(() => ({}))
-  for (const chapter of unpositioned) g.setNode(chapter.id, { width: NODE_WIDTH, height: NODE_HEIGHT })
-  for (const edge of edges) {
-    if (g.hasNode(edge.source) && g.hasNode(edge.target)) g.setEdge(edge.source, edge.target)
-  }
-  dagre.layout(g)
+  const laidOut = layout(unpositioned, edges)
 
   const offsetY = positioned.size
     ? Math.max(...[...positioned.values()].map((p) => p.y)) + NODE_HEIGHT + ROW_GAP_Y
     : 0
 
-  const out = new Map()
-  for (const chapter of unpositioned) {
-    const { x, y } = g.node(chapter.id)
-    out.set(chapter.id, { x: x - NODE_WIDTH / 2, y: y - NODE_HEIGHT / 2 + offsetY })
+  return new Map([...laidOut].map(([id, { x, y }]) => [id, { x, y: y + offsetY }]))
+}
+
+// Every chapter put in columns, left to right, ignoring current positions
+// (the map's "Tidy up" button).
+export function tidyPositions(chapters) {
+  return layout(
+    chapters,
+    chapters.flatMap((c) => (c.next || []).map((link) => ({ source: c.id, target: link.to }))),
+  )
+}
+
+function layout(list, edges) {
+  const g = new dagre.graphlib.Graph()
+  g.setGraph({ rankdir: 'LR', nodesep: ROW_GAP_Y, ranksep: RANK_GAP_X })
+  g.setDefaultEdgeLabel(() => ({}))
+  for (const chapter of list) g.setNode(chapter.id, { width: NODE_WIDTH, height: NODE_HEIGHT })
+  for (const edge of edges) {
+    if (g.hasNode(edge.source) && g.hasNode(edge.target)) g.setEdge(edge.source, edge.target)
   }
-  return out
+  dagre.layout(g)
+  return new Map(
+    list.map((chapter) => {
+      const { x, y } = g.node(chapter.id)
+      return [chapter.id, { x: x - NODE_WIDTH / 2, y: y - NODE_HEIGHT / 2 }]
+    }),
+  )
+}
+
+// Where a new link goes: the engine takes the FIRST one whose condition holds,
+// so anything placed after a link without condition would never be reached.
+export function newLinkIndex(next) {
+  const i = next.findIndex((link) => !hasAnyCondition(link.requires))
+  return i < 0 ? next.length : i
+}
+
+// Chapters no path leads to from the start of the game.
+function unreachable(list, entryId) {
+  const byId = new Map(list.map((c) => [c.id, c]))
+  const seen = new Set()
+  const queue = [entryId]
+  while (queue.length) {
+    const id = queue.pop()
+    if (seen.has(id) || !byId.has(id)) continue
+    seen.add(id)
+    for (const link of byId.get(id).next || []) queue.push(link.to)
+  }
+  return new Set(list.filter((c) => !seen.has(c.id)).map((c) => c.id))
+}
+
+// What a chapter contains, for its card. Walks choice branches too.
+export function chapterContent(chapter) {
+  const contactIds = new Set()
+  let messages = 0
+  let choices = 0
+  const visit = (entries) => {
+    for (const entry of entries || []) {
+      if (entry.type === 'message' || entry.type === 'dm' || entry.type === 'appDm') {
+        messages++
+        const from = entry.from || entry.contact || entry.thread
+        if (from && from !== 'me') contactIds.add(from)
+      } else if (entry.type === 'choice') {
+        choices++
+        for (const option of entry.options || []) visit(option.then)
+      }
+    }
+  }
+  visit(chapter.timeline)
+  return { contactIds: [...contactIds], messages, choices, empty: !chapter.timeline?.length }
 }
 
 // { nodes: [{id, type, position, data}], edges: [{id, source, target, type, label, data}] }
 // — shape vue-flow consumes directly.
-export function buildChapterGraph(chapters) {
+export function buildChapterGraph(chapters, entryChapterId) {
   const list = chapters || []
+  const entryId = list.some((c) => c.id === entryChapterId) ? entryChapterId : list[0]?.id
+  const lost = unreachable(list, entryId)
 
   const edges = []
   for (const chapter of list) {
@@ -86,18 +119,13 @@ export function buildChapterGraph(chapters) {
         id: `${chapter.id}->${i}`,
         source: chapter.id,
         target: link.to,
-        type: 'smoothstep',
-        // authored label wins; falls back to the auto-derived condition
-        // summary exactly like before this field existed.
-        label: link.label || requiresLabel(link.requires),
-        data: { requires: link.requires, label: link.label },
+        type: 'chapterLink',
+        data: { chapterId: chapter.id, index: i, link, count: chapter.next.length },
       })
     })
   }
 
-  const positioned = new Map(
-    list.filter((c) => c.position).map((c) => [c.id, c.position]),
-  )
+  const positioned = new Map(list.filter((c) => c.position).map((c) => [c.id, c.position]))
   const fallback = fallbackPositions(list, edges, positioned)
 
   const nodes = list.map((chapter) => ({
@@ -107,6 +135,11 @@ export function buildChapterGraph(chapters) {
     data: {
       chapter,
       isEnding: !(chapter.next || []).length,
+      isStart: chapter.id === entryId,
+      isLost: lost.has(chapter.id),
+      // Every way out has a condition: the story stops when none holds.
+      isOpenEnded:
+        !!chapter.next?.length && chapter.next.every((link) => hasAnyCondition(link.requires)),
     },
   }))
 

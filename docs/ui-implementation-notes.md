@@ -8,6 +8,8 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 - [ ] **Textes jamais proposés à la traduction** (`src/project/extractTranslatableStrings.js`) : réactions (events et automatisations), écrans de fin, courts textes affichés par les applis, blocs « recherche » et « case à remplir ». À vérifier en même temps : sont-ils bien traduits à l'exécution ? Certains ne passent pas par `translateStory()`.
 - [ ] **« [object Object] »** dans le panneau Variables de la page Applis, pour un champ de fiche de type liste (`VariableInspectorPanel.vue`).
 
+- [x] La vérification du projet ignorait les conditions portant sur une fiche et croyait la suite « sans condition ».
+
 ## Données et conversions
 
 - [ ] **Données** : phrase « Si non » pour une information oui/non (« Nora ne te fait pas confiance »). Il n'existe qu'un seul libellé aujourd'hui. Champ facultatif, avec une phrase par défaut pour les anciens projets.
@@ -37,10 +39,14 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 - [x] Nouvelles couleurs et polices dans tout l'éditeur. Le téléphone garde celles du jeu.
 
 ### Histoire : plan des chapitres
-- [ ] Tout se fait sur le plan : ajouter une suite (bouton + ou en tirant), poser sa condition sur l'étiquette, changer l'ordre, modifier une fin.
-- [ ] La première suite qui convient est prise : une nouvelle suite se place donc avant le « Sinon ».
-- [ ] Signaler « Et sinon ? » quand toutes les suites ont une condition, et une suite sans condition qui cache les suivantes.
-- [ ] Position des chapitres et nom des suites : vérifier où les enregistrer.
+- [x] Tout se fait sur le plan : ajouter une suite (bouton + ou en tirant), poser sa condition sur l'étiquette, changer l'ordre, modifier une fin.
+- [x] La première suite qui convient est prise : une nouvelle suite se place donc avant le « Sinon ».
+- [x] Signaler « Et sinon ? » quand toutes les suites ont une condition, et une suite sans condition qui cache les suivantes.
+- [x] Position des chapitres et nom des suites : déjà dans le format actuel (`position`, `next[].label`).
+- [x] Conditions en phrases (`ConditionSentences.vue`, `src/project/conditions.js`), sur les 32 conditions d'un vrai projet sans différence.
+- [ ] Utiliser ces phrases partout à la place de `RequiresBuilder.vue` (étapes, réponses, réactions, applis), puis le supprimer.
+- [ ] « Et sinon ? » s'affiche même si les conditions couvrent tous les cas (oui / non) : ne pas alerter dans ce cas.
+- [ ] Annuler (Ctrl Z) sur le plan : aujourd'hui, seuls « Retirer » et « Ranger » proposent « Annuler ».
 
 ### Images et sons
 - [ ] Renommer, déplacer et remplacer un fichier en mettant à jour tous ses usages. Aujourd'hui : importer, créer un dossier, supprimer.
