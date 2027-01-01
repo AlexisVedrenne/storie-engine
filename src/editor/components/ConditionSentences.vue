@@ -75,10 +75,8 @@
 // edited in place without opening a form. See src/project/conditions.js for
 // the row <-> `requires` mapping.
 import { computed } from 'vue'
-import { Dialog, Notify } from 'quasar'
 import { useStoryStore } from '@/engine/stores/story'
 import { collectFlags } from '@/project/collectFlags'
-import { serializeGame } from '@/project/serializeChapter'
 import {
   collectListKeys,
   requiresToRows,
@@ -87,6 +85,7 @@ import {
   rowTarget,
 } from '@/project/conditions'
 import PickMenu from '@/editor/components/PickMenu.vue'
+import { useNewInfo } from '@/editor/composables/useNewInfo'
 import { useEditorI18n } from '@/editor/i18n'
 
 const props = defineProps({
@@ -97,6 +96,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 const { t } = useEditorI18n()
 const story = useStoryStore()
+const askNewInfo = useNewInfo()
 
 const NEEDS_VALUE = ['exact', 'min', 'max', 'range', 'has']
 const NEW_INFO = '+new'
@@ -200,47 +200,13 @@ function newRow(target) {
 
 function setSubject(i, target) {
   if (target === NEW_INFO) {
-    askNewInfo(i)
+    askNewInfo((key) => setSubject(i, `flag:${key}`))
     return
   }
   if (rows.value[i] && rowTarget(rows.value[i]) === target) return
   const next = [...rows.value]
   next[i] = newRow(target)
   commit(next)
-}
-
-function askNewInfo(i) {
-  Dialog.create({
-    title: t('conditions.newInfoTitle'),
-    message: t('conditions.newInfoHint'),
-    prompt: { model: '', type: 'text', isValid: (v) => !!v.trim() },
-    cancel: true,
-  }).onOk(async (raw) => {
-    const label = raw.trim()
-    const game = story.project.gameConfig
-    if (!game.flags) game.flags = {}
-    const base =
-      label
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || 'info'
-    const used = new Set(flags.value.map((f) => f.key))
-    let key = base
-    for (let n = 2; used.has(key); n++) key = `${base}-${n}`
-    game.flags[key] = { label, boolean: true }
-    setSubject(i, `flag:${key}`)
-    // game.js is its own file, not the one this condition is saved with.
-    try {
-      await window.storieAPI.saveGame({
-        rootPath: story.project.rootPath,
-        source: serializeGame(game),
-      })
-    } catch (err) {
-      Notify.create({ type: 'negative', message: err.message || String(err) })
-    }
-  })
 }
 
 // ---- which record, when a sheet has several
@@ -288,53 +254,4 @@ function setOp(i, op) {
 }
 </script>
 
-<style scoped>
-.sentences {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.sentence {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  width: 100%;
-}
-
-.word {
-  padding: 0 var(--space-1) 0 var(--space-2);
-  color: var(--color-text-muted);
-}
-
-.value {
-  width: 64px;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 600;
-}
-
-.value.text {
-  width: 140px;
-}
-
-.remove {
-  margin-left: auto;
-  padding: var(--space-1);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
-.remove:hover {
-  background: var(--color-surface-hover);
-  color: var(--color-text);
-}
-</style>
+<style scoped src="../styles/sentences.css"></style>

@@ -183,6 +183,14 @@ export function duplicateEntries(root, entries, newGroupId = null) {
   return at.list[at.index + 1]
 }
 
+// A condition on a line must not take along the answers stored inside it.
+export function setRequires(root, entries, requires) {
+  for (const entry of settle(root, entries)) {
+    if (requires) entry.requires = JSON.parse(JSON.stringify(requires))
+    else delete entry.requires
+  }
+}
+
 // Puts steps under a title. false when they are not stored side by side.
 export function makeScene(root, entries, group) {
   const members = settle(root, entries)

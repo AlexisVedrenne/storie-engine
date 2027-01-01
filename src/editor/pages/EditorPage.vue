@@ -242,7 +242,6 @@
                       </div>
 
                       <template v-if="chapterView === 'flow'">
-                        <p class="flow-note">{{ t('chapterFlow.stillInList') }}</p>
                         <ChapterFlow
                           class="chapter-flow-slot"
                           :chapter="selectedChapter"
@@ -1778,13 +1777,6 @@ async function openBuildStepper() {
 .flow-pane .chapter-header {
   border-width: 0 0 1px;
   border-radius: 0;
-}
-
-.flow-note {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-text-muted);
 }
 
 .chapter-flow-slot {

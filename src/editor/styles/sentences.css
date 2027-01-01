@@ -1,0 +1,49 @@
+/* Shared by ConditionSentences.vue and EffectSentences.vue (scoped in each). */
+.sentences {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+}
+
+.word {
+  padding: 0 var(--space-1) 0 var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.value {
+  width: 64px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+}
+
+.value.text {
+  width: 140px;
+}
+
+.remove {
+  margin-left: auto;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}

@@ -61,6 +61,10 @@ export function useFlowText() {
     if (id === 'me') return t('chapterFlow.player')
     return story.project?.contacts?.find((c) => c.id === id)?.name || id || '?'
   }
+  const messageName = (from) =>
+    from === 'me'
+      ? t('chapterFlow.playerLine')
+      : t('chapterFlow.messageOf', { name: personName(from) })
   function conversationName(id) {
     return story.project?.threads?.find((g) => g.id === id)?.name || personName(id)
   }
@@ -75,26 +79,39 @@ export function useFlowText() {
   const channelText = (channel) =>
     t('chapterFlow.channel', { app: appName(channel.app), name: conversationName(channel.with) })
 
-  // Every conversation a message can go to. Groups do not exist by SMS.
-  const channelOptions = computed(() => {
-    const people = (story.project?.contacts || []).filter((c) => c.id !== 'me')
-    const groups = story.project?.threads || []
-    const apps = [
+  function peopleOptions(withPlayer = false) {
+    return (story.project?.contacts || [])
+      .filter((c) => withPlayer || c.id !== 'me')
+      .map((c) => ({ value: c.id, label: personName(c.id), color: c.color }))
+  }
+  // Who can be talked to in an app. Groups do not exist by SMS.
+  function talkOptions(app) {
+    const groups = (story.project?.threads || []).map((g) => ({
+      value: g.id,
+      label: g.name || g.id,
+    }))
+    return app === 'sms' ? peopleOptions() : [...groups, ...peopleOptions()]
+  }
+  const conversationOptions = (apps) =>
+    apps.flatMap((app) => [
+      { section: appName(app) },
+      ...talkOptions(app).map((o) => ({ ...o, value: channelValue({ app, with: o.value }) })),
+    ])
+  const phoneChats = computed(() =>
+    [
       story.enabledAppIds.includes('messages') && 'sms',
       story.enabledAppIds.includes('social') && 'pixly',
-      ...(story.project?.customApps || [])
-        .filter((a) => appHasBlockType(a, 'conversations'))
-        .map((a) => a.id),
-    ].filter(Boolean)
-    return apps.flatMap((app) => [
-      { section: appName(app) },
-      ...(app === 'sms' ? people : [...groups, ...people]).map((who) => ({
-        value: channelValue({ app, with: who.id }),
-        label: who.name || who.id,
-        color: who.color,
-      })),
-    ])
-  })
+    ].filter(Boolean),
+  )
+  const customChats = computed(() =>
+    (story.project?.customApps || [])
+      .filter((a) => appHasBlockType(a, 'conversations'))
+      .map((a) => a.id),
+  )
+  const phoneChannelOptions = computed(() => conversationOptions(phoneChats.value))
+  const channelOptions = computed(() =>
+    conversationOptions([...phoneChats.value, ...customChats.value]),
+  )
 
   // An app the game does not have cannot receive anything.
   const stepOptions = computed(() =>
@@ -199,8 +216,13 @@ export function useFlowText() {
     story,
     seconds,
     personName,
+    messageName,
     groupOf,
     channelOptions,
+    phoneChannelOptions,
+    customChats,
+    peopleOptions,
+    talkOptions,
     stepOptions,
     channelText,
     conditionText,

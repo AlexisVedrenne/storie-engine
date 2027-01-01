@@ -90,7 +90,14 @@
             <q-icon name="more_horiz" size="20px" />
           </button>
         </div>
-        <p v-if="node.conds.length" class="mark block">{{ text.conditionText(node.conds) }}</p>
+        <button
+          v-if="node.conds.length"
+          type="button"
+          class="mark block"
+          @click="(flow.settings[node.kind] || flow.settings.step)(node)"
+        >
+          {{ text.conditionText(node.conds) }}
+        </button>
 
         <ChapterFlowTalk v-if="node.kind === 'talk'" :node="node" />
         <div v-else-if="node.kind === 'choice'" class="card-text">
@@ -116,7 +123,7 @@
           type="button"
           class="card-text step-text"
           :aria-label="t('chapterFlow.settingsOf', { name: nodeName(node) })"
-          @click="flow.openSettings(node.id, node.entry)"
+          @click="flow.settings.step(node)"
         >
           {{ text.summary(node.entry) }}
         </button>
@@ -145,19 +152,22 @@
             class="arm"
             :style="{ '--path': PATHS[(j + depth * 2) % PATHS.length] }"
           >
-            <div class="answer">
+            <div class="answer" :data-arm="arm.id">
               <div class="answer-head">
                 <small>{{
                   t(arm.result ? 'chapterFlow.ifGesture' : 'chapterFlow.ifAnswer')
                 }}</small>
                 <button
-                  v-if="arm.option"
                   type="button"
                   class="head-btn"
                   :aria-label="t('chapterFlow.answerOptions')"
-                  @click="flow.answerMenu($event.currentTarget, node.entry, j)"
+                  @click="
+                    arm.option
+                      ? flow.answerMenu($event.currentTarget, node.entry, j)
+                      : flow.settings.result(arm, node.entry)
+                  "
                 >
-                  <q-icon name="more_horiz" size="20px" />
+                  <q-icon :name="arm.option ? 'more_horiz' : 'tune'" size="20px" />
                 </button>
               </div>
               <b v-if="arm.result">{{ t(`chapterFlow.${arm.result}`) }}</b>
@@ -170,7 +180,19 @@
                 :aria-label="t('chapterFlow.answerN', { n: j + 1 })"
                 @keydown.enter.exact.prevent="flow.focusAnswer(node.arms[j + 1])"
               />
-              <span v-for="m in armMarks(arm)" :key="m" class="mark">{{ m }}</span>
+              <button
+                v-for="m in armMarks(arm)"
+                :key="m"
+                type="button"
+                class="mark"
+                @click="
+                  arm.option
+                    ? flow.settings.answer(node.entry, j)
+                    : flow.settings.result(arm, node.entry)
+                "
+              >
+                {{ m }}
+              </button>
             </div>
             <ChapterFlowNodes
               :nodes="arm.nodes"
@@ -401,6 +423,10 @@ function drag(ev, node) {
 
 .mark {
   display: inline-block;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   max-width: 100%;
   padding: 1px 8px;
   border: 1px solid var(--color-border);
@@ -408,6 +434,14 @@ function drag(ev, node) {
   color: var(--color-text-muted);
   font-size: 12.5px;
   overflow-wrap: anywhere;
+}
+
+.mark:hover {
+  border-color: var(--color-accent);
+}
+
+.answer .mark:hover {
+  border-color: #1d1b22;
 }
 
 .mark.block {
@@ -509,6 +543,7 @@ function drag(ev, node) {
 
 .answer b,
 .answer-text {
+  display: block;
   width: 100%;
   font-size: 16px;
   font-weight: 650;

@@ -35,15 +35,15 @@
               <span v-if="exit.when">{{ exit.when }}</span>
             </button>
           </template>
-          <template v-else>
+          <button v-else type="button" class="exit" data-end="end" @click="settings.end()">
             <b>{{ t('chapterFlow.storyEnd') }}</b>
             <span>{{ chapter.endScreen?.title || t('chapterMap.defaultEnd') }}</span>
-          </template>
+          </button>
         </div>
       </div>
     </div>
 
-    <FlowPopup ref="popupRef" />
+    <FlowPopup ref="popupRef" :nodes="nodes" @requires="changeRequires" />
 
     <div class="flow-tools">
       <template v-if="scenes.length">
@@ -82,6 +82,7 @@ import {
   newLine,
   removeEntries,
   setChannel,
+  setRequires,
   slotAfterLine,
   swapLines,
 } from '@/project/chapterEdit'
@@ -90,7 +91,7 @@ import { useEditorI18n } from '@/editor/i18n'
 import ChapterFlowNodes from '@/editor/components/ChapterFlowNodes.vue'
 import FlowPopup from '@/editor/components/FlowPopup.vue'
 import { newEntry } from '@/editor/utils/entryTypes'
-import { parseChannel } from '@/editor/composables/useFlowText'
+import { parseChannel, useFlowText } from '@/editor/composables/useFlowText'
 
 const props = defineProps({ chapter: { type: Object, required: true } })
 // `checkpoint`: about to change the structure, what was typed so far is a step
@@ -98,6 +99,7 @@ const props = defineProps({ chapter: { type: Object, required: true } })
 const emit = defineEmits(['open', 'checkpoint', 'undo'])
 const { t } = useEditorI18n()
 const story = useStoryStore()
+const text = useFlowText()
 
 const nodes = computed(() => buildFlow(props.chapter.timeline))
 
@@ -198,15 +200,51 @@ async function addStep(at, near, type) {
   else if (type === 'choice') focusText(idOf(entry.options[0]))
   else {
     await nextTick()
-    openSettings(idOf(entry), entry)
+    settings.step({ id: idOf(entry), entry })
   }
 }
 
-function openSettings(id, entry) {
-  const el = find('node', id)
-  el?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  if (el) popupRef.value.openSettings(el, entry)
+// ---- settings, always in a bubble next to what they belong to
+function openSettings(attribute, id, title, subject) {
+  const el = find(attribute, id)
+  if (!el) return
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  popupRef.value.openSettings(() => find(attribute, id), title, subject)
 }
+const settings = {
+  step: ({ id, entry }) =>
+    openSettings('node', id, text.kindName(entry.type), { type: 'step', entry }),
+  choice: ({ id, entry }) =>
+    openSettings('node', id, t('chapterFlow.playerChooses'), { type: 'choice', entry }),
+  talk: (node) =>
+    openSettings('node', node.id, text.channelText(node.channel), {
+      type: 'talk',
+      entries: entriesOf(node),
+    }),
+  line: ({ id, from, entry, option }) =>
+    openSettings('text', id, text.messageName(from), {
+      type: 'line',
+      entry,
+      option,
+    }),
+  answer: (entry, index) =>
+    openSettings(
+      'text',
+      idOf(entry.options[index]),
+      entry.options[index].text || t('chapterFlow.answerN', { n: index + 1 }),
+      { type: 'answer', entry, option: entry.options[index] },
+    ),
+  result: (arm, entry) =>
+    openSettings('arm', arm.id, t(`chapterFlow.${arm.result}`), {
+      type: 'result',
+      entry,
+      branch: arm.result === 'won' ? 'onWin' : 'onLose',
+    }),
+  end: () =>
+    openSettings('end', 'end', t('chapterFlow.storyEnd'), { type: 'end', chapter: props.chapter }),
+}
+const changeRequires = ({ entry, entries }, requires) =>
+  setRequires(root(), entries || [entry], requires)
 
 // Always with a way back: a branch can hold a lot of writing.
 function remove(entries, isScene, name, quiet = false) {
@@ -236,7 +274,7 @@ provide('chapterFlow', {
   },
 
   toggle,
-  openSettings,
+  settings,
   focusAnswer: (arm) => arm && focusText(arm.id),
   openMenu: (el, items) => popupRef.value.openMenu(el, items),
   pickStep: (el, at, channel) => popupRef.value.openSteps(el, (type) => addStep(at, channel, type)),
@@ -273,6 +311,11 @@ provide('chapterFlow', {
     const { options } = entry
     const shift = (by) => change(() => options.splice(index + by, 0, options.splice(index, 1)[0]))
     popupRef.value.openMenu(el, [
+      {
+        icon: 'tune',
+        label: t('chapterFlow.settings'),
+        run: () => settings.answer(entry, index),
+      },
       index > 0 && {
         icon: 'arrow_back',
         label: t('chapterFlow.moveLeft'),
@@ -313,10 +356,12 @@ provide('chapterFlow', {
   nodeMenu(el, node) {
     const isScene = node.kind === 'scene'
     popupRef.value.openMenu(el, [
-      ['step', 'game'].includes(node.kind) && {
+      !isScene && {
         icon: 'tune',
-        label: t('chapterFlow.settings'),
-        run: () => openSettings(node.id, node.entry),
+        label: t(
+          ['talk', 'choice'].includes(node.kind) ? 'chapterFlow.when' : 'chapterFlow.settings',
+        ),
+        run: () => (settings[node.kind] || settings.step)(node),
       },
       {
         icon: 'content_copy',

@@ -1,5 +1,53 @@
-// An `effects` object (see applyEffects() in engine/stores/story.js) as a
-// list of short sentences. Pure: `t` is the editor's own translator.
+// An `effects` object (see applyEffects() in engine/stores/story.js) as rows
+// that can be edited one by one, and as short sentences. Pure.
+//
+// Row: { kind, ... }
+//   'flag'        { key, op: 'yes' | 'no' | 'up' | 'down', a }
+//   'list'        { op }   one entry of `effects.collections`, as it is
+//   'record'      { op }   one entry of `effects.entities`, as it is
+//   'followers', 'following' { id, a }     change for one contact
+//   'newFollower' { id }
+//   'phone'       { key, value }   battery, network, clock, date, weather...
+const LISTED = ['flags', 'collections', 'entities', 'social', 'newFollower']
+
+export function effectsToRows(effects) {
+  const rows = []
+  for (const [key, value] of Object.entries(effects?.flags || {})) {
+    if (typeof value === 'boolean') rows.push({ kind: 'flag', key, op: value ? 'yes' : 'no' })
+    else rows.push({ kind: 'flag', key, op: value < 0 ? 'down' : 'up', a: Math.abs(value) })
+  }
+  for (const op of effects?.collections || []) rows.push({ kind: 'list', op })
+  for (const op of effects?.entities || []) rows.push({ kind: 'record', op })
+  for (const [id, delta] of Object.entries(effects?.social || {})) {
+    for (const kind of ['followers', 'following']) {
+      if (delta[kind] !== undefined) rows.push({ kind, id, a: delta[kind] })
+    }
+  }
+  for (const id of [effects?.newFollower || []].flat()) rows.push({ kind: 'newFollower', id })
+  for (const [key, value] of Object.entries(effects || {})) {
+    if (!LISTED.includes(key) && value !== undefined) rows.push({ kind: 'phone', key, value })
+  }
+  return rows
+}
+
+// undefined when nothing happens.
+export function rowsToEffects(rows) {
+  const out = {}
+  const followers = []
+  for (const row of rows) {
+    if (row.kind === 'flag') {
+      const number = row.op === 'down' ? 0 - row.a : row.a
+      ;(out.flags ||= {})[row.key] = { yes: true, no: false }[row.op] ?? number
+    } else if (row.kind === 'list') (out.collections ||= []).push(row.op)
+    else if (row.kind === 'record') (out.entities ||= []).push(row.op)
+    else if (row.kind === 'newFollower') followers.push(row.id)
+    else if (row.kind === 'phone') out[row.key] = row.value
+    else ((out.social ||= {})[row.id] ||= {})[row.kind] = row.a
+  }
+  if (followers.length) out.newFollower = followers.length > 1 ? followers : followers[0]
+  return Object.keys(out).length ? out : undefined
+}
+
 const signed = (n) => (n > 0 ? `+${n}` : `${n}`)
 const filled = (v) => v !== undefined && v !== null && v !== ''
 

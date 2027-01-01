@@ -51,10 +51,13 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 ### Histoire : un chapitre en schéma
 - [x] Afficher : conversations, répliques du joueur, choix et branches, scènes, suite du chapitre (`src/project/chapterFlow.js`, `ChapterFlow.vue`). Un choix à réponse unique est une réplique du joueur.
 - [x] Écrire dedans : messages, réponses, ajout, déplacement et suppression d’étapes, scènes, changement de conversation (`src/project/chapterEdit.js`).
-- [x] Ajouter une étape ouvre ses réglages dans une bulle, avec l’ancien formulaire pour l’instant.
+- [x] Régler chaque étape, message, réponse, geste et fin dans une bulle, une ligne = un réglage (`StepSettings.vue`). Ouvrir une bulle ne change rien au chapitre.
+- [x] Conséquences en phrases (`EffectSentences.vue`, `src/project/effects.js`), comme les conditions.
+- [x] Choisir une image ou un son dans les fichiers du projet, avec vignettes (`AssetPick.vue`).
+- [x] Poser une condition sur une réplique du joueur n’emporte pas les réponses rangées dedans.
 - [ ] Coller un dialogue entier (« Nora : … ») et déplacer une étape au clavier.
-- [ ] Refaire ces réglages, une ligne = un réglage, et ajouter ceux d’un message (photo, disparition, condition), d’une réponse (condition, conséquence) et d’un geste (conséquences, attendre ou non). Attention : une condition affichée sur une conversation appartient à chaque message, ou au choix à réponse unique qui les contient.
-- [ ] Retirer ensuite la vue « Liste », la phrase « lecture seule » et `TimelineEditor.vue`.
+- [ ] Retirer la vue « Liste » quand le schéma est validé à l’usage. `TimelineEditor.vue` et ses formulaires servent encore aux réactions : les supprimer avec cette page.
+- [ ] « Vidéo courte » n’affiche que des images dans le jeu (`ReelsScreen.vue`) : lire une vraie vidéo, ou changer ce nom.
 - [ ] `ChapterEndScreenForm.vue` ajoute un `endScreen` vide au chapitre dès qu’il s’affiche (vue Liste) : disparaît avec elle.
 
 ### Images et sons

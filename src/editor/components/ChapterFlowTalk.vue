@@ -25,9 +25,15 @@
           :data-text="line.id"
           class="bubble-text"
           :placeholder="t('chapterFlow.write')"
-          :aria-label="t('chapterFlow.messageOf', { name: text.personName(line.from) })"
+          :aria-label="text.messageName(line.from)"
           @update:model-value="(v) => ((line.option || line.entry).text = v)"
+          @focus="writing = line.id"
           @keydown="(ev) => onKey(ev, line, j)"
+        />
+        <EmojiPickerBtn
+          v-if="writing === line.id"
+          class="line-emoji"
+          @pick="(emoji) => insertEmoji(line, emoji)"
         />
         <button
           type="button"
@@ -45,7 +51,15 @@
         loading="lazy"
         alt=""
       />
-      <span v-for="m in marks(line)" :key="m" class="mark">{{ m }}</span>
+      <button
+        v-for="m in marks(line)"
+        :key="m"
+        type="button"
+        class="mark"
+        @click="flow.settings.line(line)"
+      >
+        {{ m }}
+      </button>
     </div>
   </div>
 
@@ -67,8 +81,10 @@
 <script setup>
 // The messages of one conversation, written in place. Enter goes on to the
 // next message, Backspace in an empty one removes it.
-import { computed, inject } from 'vue'
+import { computed, inject, ref } from 'vue'
 import AppAvatar from '@/components/phone/AppAvatar.vue'
+import EmojiPickerBtn from '@/components/shared/EmojiPickerBtn.vue'
+import { insertEmojiAtCaret } from '@/components/shared/emojiInsert'
 import { resolveAssetUrl } from '@/engine/assets'
 import FlowText from '@/editor/components/FlowText.vue'
 import PickMenu from '@/editor/components/PickMenu.vue'
@@ -78,6 +94,15 @@ const props = defineProps({ node: { type: Object, required: true } })
 const flow = inject('chapterFlow')
 const text = useFlowText()
 const t = text.t
+
+// The message last written in: the only one with an emoji button, a picker for
+// each of them would be far too many.
+const writing = ref(null)
+function insertEmoji(line, emoji) {
+  const nativeEl = document.querySelector(`[data-text="${line.id}"]`)
+  const target = line.option || line.entry
+  target.text = insertEmojiAtCaret({ nativeEl }, target.text, emoji)
+}
 
 const contactOf = (id) => text.story.project?.contacts?.find((c) => c.id === id)
 const group = computed(() => text.groupOf(props.node.channel.with))
@@ -111,6 +136,11 @@ function onKey(ev, line, j) {
 
 function openMenu(el, line, j) {
   flow.openMenu(el, [
+    {
+      icon: 'tune',
+      label: t('chapterFlow.settings'),
+      run: () => flow.settings.line(line),
+    },
     line.option && {
       icon: 'call_split',
       label: t('chapterFlow.otherAnswer'),
@@ -222,12 +252,24 @@ function marks({ entry, option }) {
   opacity: 1;
 }
 
+.line-emoji {
+  color: var(--color-text-muted);
+}
+
+.line:not(:hover, :focus-within) .line-emoji {
+  visibility: hidden;
+}
+
 .line-menu:hover {
   background: var(--color-surface-hover);
 }
 
 .mark {
   display: inline-block;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   max-width: 100%;
   padding: 1px 8px;
   border: 1px solid var(--color-border);

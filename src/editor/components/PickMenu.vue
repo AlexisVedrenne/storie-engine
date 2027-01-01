@@ -1,11 +1,18 @@
 <template>
-  <button type="button" class="pick-btn" :class="{ soft }" :aria-label="ariaLabel">
+  <button ref="buttonRef" type="button" class="pick-btn" :class="{ soft }" :aria-label="ariaLabel">
     <span v-if="current?.color" class="dot" :style="{ background: current.color }" />
     <span class="pick-label"
       ><slot>{{ current?.label ?? placeholder }}</slot></span
     >
     <q-icon v-if="!plain" name="expand_more" size="16px" />
-    <q-menu ref="menuRef" class="nav-menu pick-menu" max-height="360px" @before-show="search = ''">
+    <q-menu
+      ref="menuRef"
+      class="nav-menu pick-menu"
+      max-height="360px"
+      no-refocus
+      @before-show="search = ''"
+      @escape-key="buttonRef.focus()"
+    >
       <div v-if="options.length > 8" class="pick-search">
         <input
           v-model="search"
@@ -27,8 +34,9 @@
             :class="{ danger: o.danger }"
             @click="choose(o.value)"
           >
-            <q-item-section v-if="o.color" side>
-              <span class="dot" :style="{ background: o.color }" />
+            <q-item-section v-if="o.color || o.thumb" side>
+              <img v-if="o.thumb" class="thumb" :src="o.thumb" loading="lazy" alt="" />
+              <span v-else class="dot" :style="{ background: o.color }" />
             </q-item-section>
             <q-item-section>{{ o.label }}</q-item-section>
           </q-item>
@@ -47,7 +55,7 @@ import { useEditorI18n } from '@/editor/i18n'
 
 const props = defineProps({
   modelValue: { type: [String, Number, Boolean], default: null },
-  // [{ value, label, color?, danger? } | { section }]
+  // [{ value, label, color?, thumb?, danger? } | { section }]
   options: { type: Array, required: true },
   placeholder: { type: String, default: '' },
   ariaLabel: { type: String, default: undefined },
@@ -59,10 +67,14 @@ const { t } = useEditorI18n()
 
 const search = ref('')
 const menuRef = ref(null)
+const buttonRef = ref(null)
 // Not v-close-popup: it looks the menu up from the clicked item, and choosing
 // an option can remove that very item from the list first.
+// Focus comes back right away, not by Quasar once the menu has faded out: by
+// then the author may already be typing somewhere else.
 function choose(value) {
   menuRef.value.hide()
+  buttonRef.value.focus()
   emit('update:modelValue', value)
 }
 const vAutofocus = { mounted: (el) => requestAnimationFrame(() => el.focus()) }
@@ -121,6 +133,13 @@ function pickFirst() {
   width: 12px;
   height: 12px;
   border-radius: 50%;
+}
+
+.thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
 }
 
 .pick-search {
