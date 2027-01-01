@@ -81,7 +81,7 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 - [x] Apparence : les vrais écrans du jeu en petit, réglés dessous (`PhoneLook.vue`, `PhoneGlimpse.vue`).
 - [x] Applis : ranger (glisser ou flèches), masquer, créer, importer, exporter (`PhoneApps.vue`). Sons (`PhoneSounds.vue`).
 - [x] Réglages du jeu (titre, icône, premier chapitre, contenu adulte, crédits) dans le menu du projet.
-- [ ] « Déjà présent au début » : refaire la page d’après la maquette.
+- [x] « Déjà présent au début » : conversations, publications, vidéos et photos modifiées sur le téléphone (`PhoneSeed.vue`, `SeedTalk.vue`, `SeedFeed.vue`).
 - [ ] Modifier un bloc directement sur le téléphone, le glisser d'un cadre à l'autre, placer les lieux sur le plan.
 - [x] Prévenir quand une appli masquée est encore utilisée par l'histoire.
 - [ ] Signaler un écran ou une fenêtre que rien n'ouvre.

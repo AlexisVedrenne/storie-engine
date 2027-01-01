@@ -772,6 +772,7 @@ export const useStoryStore = defineStore('story', {
         if (!this.messages[contactId]) this.messages[contactId] = []
         const thread = this.messages[contactId]
         for (const m of msgs) {
+          if (!m.text && !m.image) continue // left empty in the editor
           thread.push({
             id: `seed-${contactId}-${thread.length}`,
             from: m.from,
@@ -786,6 +787,7 @@ export const useStoryStore = defineStore('story', {
         this.ensureThread(threadId)
         const thread = this.igThreads[threadId]
         for (const m of msgs) {
+          if (!m.text && !m.image) continue
           thread.push({
             id: `seed-${threadId}-${thread.length}`,
             from: m.from,
@@ -801,7 +803,7 @@ export const useStoryStore = defineStore('story', {
       // up on top, exactly like a live `post`/`reel`/`photo` timeline entry.
       for (const p of seedPosts) {
         this.feedPosts.unshift({
-          id: p.id || `seed-post-${p.author}-${p.daysAgo}`,
+          id: p.id || `seed-post-${p.author}-${this.feedPosts.length}`,
           author: p.author,
           content: seedFill(p.content),
           image: p.image || null,
@@ -816,8 +818,9 @@ export const useStoryStore = defineStore('story', {
       }
 
       for (const r of seedReels) {
+        if (!r.media) continue
         this.reels.unshift({
-          id: r.id || `seed-reel-${r.author}-${r.daysAgo}`,
+          id: r.id || `seed-reel-${r.author}-${this.reels.length}`,
           author: r.author,
           media: r.media,
           caption: seedFill(r.caption) || '',
@@ -830,6 +833,7 @@ export const useStoryStore = defineStore('story', {
       }
 
       for (const p of seedPhotos) {
+        if (!p.url) continue
         this.photos.unshift({
           id: p.id || `seed-photo-${p.from}-${this.photos.length}`,
           from: p.from,

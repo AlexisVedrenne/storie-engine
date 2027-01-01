@@ -9,7 +9,7 @@
         emit-value
         map-options
         class="author-select"
-        :label="t('seedBucketEditor.authorLabel')"
+        :label="t('commentsListField.authorLabel')"
         :options="contactOptions"
         v-model="c.author"
         @update:model-value="sync"

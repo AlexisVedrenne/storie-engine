@@ -72,7 +72,8 @@ export function walkSteps(list, visit) {
 //   'chapter'  { chapterId, label, scene, entry }   entry: the first step found
 //   'link'     { chapterId, label }                 condition of a way out
 //   'group'    { index, label }
-//   'seed'     { bucket }                           there when the game starts
+//   'seed'     { bucket, talk }                     there when the game starts; talk:
+//                                                   the conversation, if it is one
 //   'reaction' { list: 'events' | 'automations', index, label }
 //   'app'      { appId, label }
 //   'settings' {}                                   anything else in game.js
@@ -113,9 +114,11 @@ export function personUses(project, id) {
 
   for (const [bucket, content] of Object.entries(project.seed || {})) {
     // Messages are filed under the id of who they are with.
-    const own = ['messages', 'dms'].includes(bucket) && content?.[id]?.length ? 1 : 0
+    const talks = ['messages', 'dms'].includes(bucket) ? content || {} : {}
+    const own = talks[id]?.length ? 1 : 0
     const count = own + mentions(content, id)
-    if (count) uses.push({ kind: 'seed', bucket, count })
+    const talk = own ? id : Object.keys(talks).find((key) => mentions(talks[key], id))
+    if (count) uses.push({ kind: 'seed', bucket, talk, count })
   }
 
   const { events, automations, ...settings } = project.gameConfig || {}

@@ -136,9 +136,10 @@ const dashOffset = computed(() => circumference * (1 - progress.value / 100))
 
 .weather-icon {
   position: absolute;
-  top: 8px;
   right: 14px;
+  bottom: 12px;
   font-size: 34px;
+  line-height: 1;
   opacity: 0.85;
 }
 

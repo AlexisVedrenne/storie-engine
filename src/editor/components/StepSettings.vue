@@ -92,6 +92,8 @@
 //   { type: 'result', entry, branch }     a gesture won ('onWin') or lost
 //   { type: 'talk', entries }             a whole conversation
 //   { type: 'end', chapter }              the end of the story
+//   { type: 'there', bucket, entry, people }   already there at the start
+//   { type: 'day', entries }              the messages of one day, moved together
 // Values are written straight into the chapter; conditions are emitted, since
 // they can require moving steps around (see setRequires in chapterEdit.js).
 import { computed } from 'vue'
@@ -211,6 +213,50 @@ function landing(entry) {
     // Landing on an app never shows the lock screen: nothing to wait for.
     !entry.landApp && wait(entry),
   ]
+}
+
+// ---- what is there before the story (project.seed)
+const daysBefore = (value, set) => ({
+  kind: 'number',
+  id: 'when',
+  label: label('when'),
+  value,
+  set,
+  unit: t('stepSettings.daysUnit'),
+  none: '1',
+})
+function there({ bucket, entry, people }) {
+  const from = (key) => line('pick', 'from', entry, key, { options: people })
+  const image = (key, contact) =>
+    line('file', 'image', entry, key, {
+      contact,
+      set: (path) => (entry[key] = path || (key === 'image' ? undefined : '')),
+    })
+  const when = daysBefore(entry.ts ? undefined : entry.daysAgo, (n) => {
+    entry.daysAgo = n
+    // A date written by hand would win over it.
+    if (entry.ts) delete entry.ts
+  })
+  return {
+    messages: () => [from('from'), when, image('image', entry.from)],
+    posts: () => [from('author'), when, image('image', entry.author), ...comments(entry)],
+    reels: () => [
+      from('author'),
+      when,
+      image('media', entry.author),
+      line('text', 'track', entry, 'music'),
+      ...comments(entry),
+    ],
+    photos: () => [from('from'), image('url', entry.from)],
+  }[bucket]()
+}
+// Keeps the time between two messages of the same day.
+function day(entries) {
+  const at = Math.round(entries[0].daysAgo ?? 1)
+  return daysBefore(at, (n) => {
+    if (n === undefined) return
+    for (const m of entries) m.daysAgo = Math.max(0, +((m.daysAgo ?? 1) + n - at).toFixed(3))
+  })
 }
 
 const STEPS = {
@@ -344,6 +390,8 @@ const STEPS = {
 const rows = computed(() => {
   const { type, entry, option, branch, entries, chapter } = props.subject
   const list = {
+    there: () => there(props.subject),
+    day: () => [day(entries)],
     // A step brought by another app has its own form.
     step: () => [
       ...(STEPS[entry.type]?.(entry) || [

@@ -295,6 +295,18 @@
             </div>
           </transition>
 
+          <transition name="pane-fade">
+            <div v-if="viewMode === 'seed' && !focusPreview" class="people-fullscreen phone-page">
+              <PhoneSeed
+                :bucket="selectedSeedBucket"
+                :talk="selectedSeedTalk"
+                @show="showSeed"
+                @checkpoint="resyncUndoHistory"
+                @undo="undo"
+              />
+            </div>
+          </transition>
+
           <!-- Both layouts stay permanently mounted (v-show, not v-if/v-else) —
            only their CSS display toggles with focusPreview. A single
            <PhoneShell/> lives outside both, Teleported into whichever
@@ -364,9 +376,7 @@
                   <AssetTree v-model="selectedAssetFolder" />
                 </q-tab-panel>
                 <q-tab-panel name="i18n"><LocaleList v-model="selectedLocale" /> </q-tab-panel>
-                <q-tab-panel name="seed"
-                  ><SeedBucketList v-model="selectedSeedBucket" />
-                </q-tab-panel>
+                <q-tab-panel name="seed" />
               </q-tab-panels>
             </template>
 
@@ -450,9 +460,7 @@
                       </div>
                     </q-tab-panel>
 
-                    <q-tab-panel name="seed">
-                      <SeedBucketEditor :bucket="selectedSeedBucket" />
-                    </q-tab-panel>
+                    <q-tab-panel name="seed" />
                   </q-tab-panels>
                 </template>
 
@@ -583,8 +591,7 @@ import AssetsPanel from '@/editor/components/AssetsPanel.vue'
 import AssetTree from '@/editor/components/AssetTree.vue'
 import LocaleList from '@/editor/components/LocaleList.vue'
 import I18nBucketEditor from '@/editor/components/I18nBucketEditor.vue'
-import SeedBucketList from '@/editor/components/SeedBucketList.vue'
-import SeedBucketEditor from '@/editor/components/SeedBucketEditor.vue'
+import PhoneSeed from '@/editor/components/PhoneSeed.vue'
 import EmojiPickerBtn from '@/components/shared/EmojiPickerBtn.vue'
 import { insertEmojiAtCaret } from '@/components/shared/emojiInsert'
 import EditorNav from '@/editor/components/EditorNav.vue'
@@ -732,7 +739,7 @@ const reactionsSubTab = ref('events')
 // the left pane closes instead of holding a placeholder.
 const hasListPane = computed(
   () =>
-    !['game', 'apps'].includes(viewMode.value) &&
+    !['game', 'apps', 'seed'].includes(viewMode.value) &&
     !(viewMode.value === 'data' && dataSubTab.value === 'flags'),
 )
 
@@ -750,6 +757,12 @@ const selectedAssetFolder = ref('')
 const selectedLocale = ref('')
 const selectedBucket = ref('common')
 const selectedSeedBucket = ref('messages')
+// The conversation open in it ('' : the first one).
+const selectedSeedTalk = ref('')
+function showSeed(bucket, talk) {
+  selectedSeedBucket.value = bucket
+  selectedSeedTalk.value = talk
+}
 
 // Identity of whatever's currently being edited — used both to know what
 // the dirty flag/autosave watch below is watching (via resolveResource) and
@@ -823,8 +836,7 @@ function resolveResource(descriptor) {
       // Whole bucket watched (dict or array), same as contacts/threads —
       // NOT narrowed to whichever conversation is open within
       // messages/dms, matching the established "which sub-item is
-      // selected doesn't rearm" rule (that state is local to
-      // SeedBucketEditor.vue, not lifted here).
+      // selected doesn't rearm" rule.
       return story.project?.seed?.[descriptor.bucket] ?? null
     default:
       return null
@@ -908,7 +920,7 @@ function navigateToResource(descriptor, hint) {
       return true
     case 'seed':
       viewMode.value = 'seed'
-      selectedSeedBucket.value = descriptor.bucket
+      showSeed(descriptor.bucket, hint?.seedTalk || '')
       return true
     default:
       return false
@@ -924,6 +936,7 @@ function currentNavHint() {
     return { contactIndex: selectedContactIndex.value, threadIndex: selectedThreadIndex.value }
   }
   if (viewMode.value === 'apps') return { viewMode: 'apps' }
+  if (viewMode.value === 'seed') return { seedTalk: selectedSeedTalk.value }
   if (viewMode.value === 'game') return { viewMode: 'game', part: dataSubTab.value }
   if (viewMode.value === 'reactions' && reactionsSubTab.value === 'events') {
     return { viewMode: 'events', eventIndex: selectedEventIndex.value }
@@ -1023,7 +1036,7 @@ async function followUse(use) {
     chapter: () => [{ kind: 'chapter', id: use.chapterId }],
     link: () => [{ kind: 'chapter', id: use.chapterId }],
     group: () => [{ kind: 'threads' }, { threadIndex: index }],
-    seed: () => [{ kind: 'seed', bucket: use.bucket }],
+    seed: () => [{ kind: 'seed', bucket: use.bucket }, { seedTalk: use.talk }],
     reaction: () => [
       { kind: 'game' },
       { viewMode: use.list, eventIndex: index, automationIndex: index },
@@ -1094,6 +1107,7 @@ const PLACE_REFS = {
   selectedLocale,
   selectedBucket,
   selectedSeedBucket,
+  selectedSeedTalk,
 }
 function capturePlace() {
   return Object.fromEntries(Object.entries(PLACE_REFS).map(([key, r]) => [key, r.value]))
@@ -1182,9 +1196,8 @@ function watchActiveResource() {
 // change WHICH object is watched (a different dict entirely per
 // locale+bucket), not just which row is shown within the same object.
 // selectedSeedBucket is the same case (messages vs. posts vs. ... are
-// different objects) — but which conversation is open WITHIN
-// messages/dms is local state inside SeedBucketEditor.vue, never lifted
-// here, so there's no equivalent of selectedContactIndex to exclude.
+// different objects) — but not selectedSeedTalk, the conversation open WITHIN
+// messages/dms.
 // Tracks the descriptor the watcher below is about to leave — separate
 // from useUndoHistory's own internal baselineDescriptor (that one only
 // updates via resyncUndoHistory(), which we call further down in this same
