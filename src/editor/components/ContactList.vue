@@ -1,6 +1,6 @@
 <template>
   <div class="contact-list">
-    <div class="pane-label">{{ t('editorPage.tabContacts') }}</div>
+    <div class="pane-label">{{ t('editorNav.tabs.contacts') }}</div>
 
     <div
       v-for="(contact, i) in contacts"

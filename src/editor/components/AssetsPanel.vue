@@ -2,7 +2,7 @@
   <div class="assets-panel">
     <div class="panel toolbar">
       <div class="breadcrumb">
-        <span class="section-label">{{ t('editorPage.tabAssets') }}</span>
+        <span class="section-label">{{ t('editorNav.tabs.assets') }}</span>
         <span class="path mono" :title="folder ? `assets/${folder}` : 'assets/'">{{ folder ? `assets/${folder}` : 'assets/' }}</span>
         <span class="count">{{ t('assetsPanel.countSummary', { folders: visibleFolders.length, files: visibleFiles.length, orphans: orphanCount }) }}</span>
       </div>

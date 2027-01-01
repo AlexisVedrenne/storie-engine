@@ -1,13 +1,9 @@
 // app global css
 
-// Actually load the two font families design-tokens.scss's --font-ui/
-// --font-mono name — without this the browser silently skips both and
-// falls back to the OS default sans/monospace (see docs/ui-ux-audit.md
-// point 1). Only the weights used anywhere in src/editor (400 body, 600/700
-// titles) — no need to ship the full variable-weight family.
-@import '@fontsource/inter/400.css';
-@import '@fontsource/inter/600.css';
-@import '@fontsource/inter/700.css';
+// Load the fonts design-tokens.scss names: without these imports the browser
+// silently falls back to the OS default.
+@import '@fontsource-variable/instrument-sans/index.css';
+@import '@fontsource-variable/bricolage-grotesque/index.css';
 @import '@fontsource/fira-code/400.css';
 @import '@fontsource/fira-code/600.css';
 
@@ -18,6 +14,20 @@
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
+}
+
+// The accent and danger colors are light: filled buttons, badges and toasts
+// need dark text, while Quasar puts white on every "primary"/"negative" fill.
+.bg-primary.text-white,
+.bg-negative.text-white {
+  color: var(--color-on-accent) !important;
+}
+
+// The phone is the GAME, not the editor: it keeps the engine's own colors.
+.phone-frame {
+  --q-primary: #4c8bf5;
+  --q-accent: #4c8bf5;
+  --q-negative: #f44336;
 }
 
 // Shared "ghost" button intent (secondary/low-emphasis actions) — see
@@ -52,8 +62,32 @@
 
 .q-field--outlined .q-field__control:after {
   border: none;
-  border-bottom: 2px solid var(--color-accent);
   border-radius: 0;
+}
+
+// Accent only on the field being edited, otherwise it says nothing.
+.q-field--outlined.q-field--highlighted .q-field__control:after {
+  border-bottom: 2px solid var(--color-accent);
+}
+
+// Same background behind every panel, and scrollbars that match it.
+.q-tab-panels--dark {
+  background: transparent;
+}
+
+html {
+  scrollbar-color: var(--color-border) transparent;
+}
+
+// Chapter graph zoom buttons: the library's default is white.
+.chapter-graph .vue-flow__controls-button {
+  background: var(--color-surface);
+  border-bottom-color: var(--color-border);
+  fill: var(--color-text);
+
+  &:hover {
+    background: var(--color-surface-hover);
+  }
 }
 
 // This simulates a phone screen — no browser chrome behavior (text

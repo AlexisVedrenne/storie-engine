@@ -1,6 +1,6 @@
 <template>
   <div class="seed-list">
-    <div class="pane-label">{{ t('editorPage.tabSeed') }}</div>
+    <div class="pane-label">{{ t('editorNav.tabs.seed') }}</div>
 
     <div
       v-for="bucket in buckets"

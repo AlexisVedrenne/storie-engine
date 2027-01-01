@@ -16,17 +16,15 @@
 // roles; Notify/Dialog already use 'positive'/'negative' (see EditorPage.vue,
 // ChapterList.vue), so keeping these in sync with design-tokens.scss makes
 // every toast/confirm dialog consistent with the rest of the UI for free.
-// Kept in sync with design-tokens.scss's --color-accent/--color-danger —
-// see that file's comment (2026-08-18 contrast nudge) for why these aren't
-// the original #4c8bf5/#f44336 anymore.
-$primary: #508df5;
-$secondary: #334155;
-$accent: #508df5;
+// Same values as design-tokens.scss: change both together.
+$primary: #ffc857;
+$secondary: #37333f;
+$accent: #ffc857;
 
-$dark: #1e293b;
-$dark-page: #0f172a;
+$dark: #2a2731;
+$dark-page: #1d1b22;
 
 $positive: #22c55e;
-$negative: #f55b50;
+$negative: #ff9a90;
 $info: #38bdf8;
 $warning: #ffc107;

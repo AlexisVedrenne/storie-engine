@@ -1,6 +1,6 @@
 <template>
   <div class="interaction-list">
-    <div class="pane-label">{{ t('editorPage.tabInteractions') }}</div>
+    <div class="pane-label">{{ t('editorNav.tabs.gestures') }}</div>
 
     <div v-if="!interactions.length" class="empty-hint">{{ t('interactionList.empty') }}</div>
 

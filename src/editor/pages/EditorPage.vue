@@ -14,286 +14,120 @@
     </div>
 
     <template v-else>
-      <div class="topbar">
-        <span class="project-name">{{
-          story.project?.manifest?.name || t('editorPage.untitledProject')
-        }}</span>
-        <span v-if="dirty" class="dirty-dot" :title="t('editorPage.unsavedTooltip')">●</span>
+      <EditorNav
+        :current="place.section.id"
+        :project-name="story.project?.manifest?.name || t('editorPage.untitledProject')"
+        :compact="navCompact"
+        @go="goToSection"
+        @open-settings="editorSettingsDialogRef?.open()"
+        @open-concepts="conceptsDialogRef?.open()"
+        @switch-project="closeProject"
+      />
 
-        <q-tabs
-          v-if="!topbarCompact"
-          dense
-          no-caps
-          v-model="viewMode"
-          class="view-tabs q-pa-sm"
-          active-color="primary"
-          indicator-color="primary"
-          align="left"
+      <div class="workspace">
+        <EditorHeader
+          :title="sectionName(place.section)"
+          :item="selectedChapterOnScreen ? selectedChapter.title || selectedChapter.id : ''"
+          :siblings="chapterSiblings"
+          :tabs="headerTabs"
+          :current-tab="place.tab.id"
+          :back-label="backTarget?.label"
+          @up="goToSection(place.section.id)"
+          @pick="(i) => (selectedIndex = i)"
+          @tab="goToTab"
+          @back="goBack"
         >
-          <q-tab name="chapters" icon="auto_stories">
-            <q-tooltip>{{ t('editorPage.tabChapters') }}</q-tooltip>
-          </q-tab>
-          <q-tab name="reactions" icon="sensors">
-            <q-tooltip>{{ t('editorPage.tabReactions') }}</q-tooltip>
-          </q-tab>
-          <q-tab name="interactions" icon="touch_app">
-            <q-tooltip>{{ t('editorPage.tabInteractions') }}</q-tooltip>
-          </q-tab>
-          <q-tab name="apps" icon="widgets">
-            <q-tooltip>{{ t('editorPage.tabApps') }}</q-tooltip>
-          </q-tab>
-          <q-tab name="data" icon="storage">
-            <q-tooltip>{{ t('editorPage.tabData') }}</q-tooltip>
-          </q-tab>
-          <q-tab name="game" icon="sports_esports">
-            <q-tooltip>{{ t('editorPage.tabGame') }}</q-tooltip>
-          </q-tab>
-          <q-tab name="assets" icon="folder">
-            <q-tooltip>{{ t('editorPage.tabAssets') }}</q-tooltip>
-          </q-tab>
-          <q-tab name="i18n" icon="translate">
-            <q-tooltip>{{ t('editorPage.tabI18n') }}</q-tooltip>
-          </q-tab>
-          <q-tab name="seed" icon="inventory_2">
-            <q-tooltip>{{ t('editorPage.tabSeed') }}</q-tooltip>
-          </q-tab>
-        </q-tabs>
+          <template #actions>
+            <span v-if="dirty" class="dirty-dot">
+              {{ navCompact ? '●' : t('editorPage.unsavedTooltip') }}
+              <q-tooltip v-if="navCompact">{{ t('editorPage.unsavedTooltip') }}</q-tooltip>
+            </span>
+            <q-btn dense flat round icon="undo" :disable="!canUndo" @click="undo">
+              <q-tooltip>{{ t('editorPage.undoTooltip') }}</q-tooltip>
+            </q-btn>
+            <q-btn dense flat round icon="redo" :disable="!canRedo" @click="redo">
+              <q-tooltip>{{ t('editorPage.redoTooltip') }}</q-tooltip>
+            </q-btn>
+            <!-- Owns the background auto-sync timer: must stay mounted as long
+               as a project is open. -->
+            <CloudSyncButton />
+            <q-btn
+              dense
+              flat
+              round
+              :icon="focusPreview ? 'visibility_off' : 'smartphone'"
+              class="btn-ghost"
+              @click="focusPreview = !focusPreview"
+            >
+              <q-tooltip>{{
+                focusPreview ? t('editorPage.showEditing') : t('editorPage.previewOnly')
+              }}</q-tooltip>
+            </q-btn>
+            <q-btn dense flat round icon="refresh" class="btn-ghost" @click="restartPreview">
+              <q-tooltip>{{ t('editorPage.restartPreviewTooltip') }}</q-tooltip>
+            </q-btn>
+            <q-btn
+              dense
+              outline
+              no-caps
+              icon="search"
+              class="header-btn"
+              :label="navCompact ? undefined : t('editorNav.search')"
+              :aria-label="t('editorNav.search')"
+              @click="globalSearchDialogRef?.open()"
+            >
+              <q-tooltip>{{ t('editorPage.globalSearchTooltip') }}</q-tooltip>
+            </q-btn>
+            <q-btn
+              dense
+              outline
+              no-caps
+              class="header-btn publish-btn"
+              :label="t('editorNav.publish')"
+              :loading="validating || openingBuildStepper"
+            >
+              <q-menu class="nav-menu">
+                <q-list>
+                  <q-item v-close-popup clickable @click="runValidation">
+                    <q-item-section avatar><q-icon name="fact_check" /></q-item-section>
+                    <q-item-section>
+                      <q-item-label>{{ t('editorNav.validate') }}</q-item-label>
+                      <q-item-label caption>{{ t('editorNav.validateHint') }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                  <q-item v-close-popup clickable @click="webPreviewDialogRef?.open()">
+                    <q-item-section avatar><q-icon name="qr_code_2" /></q-item-section>
+                    <q-item-section>
+                      <q-item-label>{{ t('editorNav.webPreview') }}</q-item-label>
+                      <q-item-label caption>{{ t('editorNav.webPreviewHint') }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                  <q-item v-close-popup clickable @click="openBuildStepper">
+                    <q-item-section avatar><q-icon name="rocket_launch" /></q-item-section>
+                    <q-item-section>
+                      <q-item-label>{{ t('editorNav.build') }}</q-item-label>
+                      <q-item-label caption>{{ t('editorNav.buildHint') }}</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                </q-list>
+              </q-menu>
+            </q-btn>
+            <!-- Main action: always visible, always at the far right. -->
+            <q-btn
+              dense
+              unelevated
+              no-caps
+              icon="save"
+              class="header-btn save-btn"
+              :label="navCompact ? undefined : t('editorPage.saveBtn')"
+              :aria-label="t('editorPage.saveBtn')"
+              color="primary"
+              :disable="!dirty"
+              @click="save()"
+            />
+          </template>
+        </EditorHeader>
 
-        <!-- En dessous de TOPBAR_COLLAPSE_WIDTH : icônes serrées + flèches
-             de scroll intégrées de q-tabs illisibles à 10 onglets (retour
-             utilisateur) — remplacées par un bouton hamburger ouvrant un
-             drawer de navigation en icône+libellé complet. -->
-        <q-btn v-else dense flat round icon="menu" class="btn-ghost" @click="navDrawerOpen = true">
-          <q-tooltip>{{ t('editorPage.navMenuTooltip') }}</q-tooltip>
-        </q-btn>
-
-        <q-dialog v-model="navDrawerOpen" position="left">
-          <q-card class="topbar-drawer">
-            <div class="topbar-drawer-header">
-              <span class="text-subtitle1">{{ t('editorPage.navMenuTooltip') }}</span>
-              <div class="spacer" />
-              <q-btn dense flat round icon="close" v-close-popup />
-            </div>
-            <q-separator />
-            <q-list class="topbar-drawer-list">
-              <q-item
-                v-for="tab in NAV_TABS"
-                :key="tab.name"
-                clickable
-                v-close-popup
-                :active="viewMode === tab.name"
-                active-class="nav-item-active"
-                @click="viewMode = tab.name"
-              >
-                <q-item-section avatar><q-icon :name="tab.icon" /></q-item-section>
-                <q-item-section>{{ t(tab.labelKey) }}</q-item-section>
-              </q-item>
-            </q-list>
-          </q-card>
-        </q-dialog>
-
-        <div class="spacer" />
-
-        <!-- En dessous de TOPBAR_COLLAPSE_WIDTH, les actions secondaires se
-             replient dans un seul bouton "more_vert" (voir plus bas) — le
-             markup ci-dessous reste identique à avant, juste conditionné. -->
-        <template v-if="!topbarCompact">
-          <q-btn
-            dense
-            flat
-            round
-            icon="search"
-            class="btn-ghost"
-            @click="globalSearchDialogRef?.open()"
-          >
-            <q-tooltip>{{ t('editorPage.globalSearchTooltip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            round
-            icon="help_outline"
-            class="btn-ghost"
-            @click="conceptsDialogRef?.open()"
-          >
-            <q-tooltip>{{ t('editorPage.conceptsTooltip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            round
-            :icon="focusPreview ? 'visibility_off' : 'smartphone'"
-            class="btn-ghost"
-            @click="focusPreview = !focusPreview"
-          >
-            <q-tooltip>{{
-              focusPreview ? t('editorPage.showEditing') : t('editorPage.previewOnly')
-            }}</q-tooltip>
-          </q-btn>
-          <q-btn dense flat no-caps round icon="refresh" class="btn-ghost" @click="restartPreview">
-            <q-tooltip>{{ t('editorPage.restartPreviewTooltip') }}</q-tooltip>
-          </q-btn>
-          <CloudSyncButton />
-
-          <div class="topbar-divider" />
-
-          <q-btn
-            dense
-            flat
-            round
-            icon="fact_check"
-            class="btn-ghost"
-            :loading="validating"
-            @click="runValidation"
-          >
-            <q-tooltip>{{ t('editorPage.validateTooltip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            round
-            icon="rocket_launch"
-            color="primary"
-            :loading="openingBuildStepper"
-            :disable="openingBuildStepper"
-            @click="openBuildStepper"
-          >
-            <q-tooltip>{{ t('editorPage.buildTooltip') }}</q-tooltip>
-          </q-btn>
-          <q-btn
-            dense
-            flat
-            round
-            icon="smartphone"
-            color="primary"
-            @click="webPreviewDialogRef?.open()"
-          >
-            <q-tooltip>{{ t('editorPage.webPreviewTooltip') }}</q-tooltip>
-          </q-btn>
-        </template>
-
-        <q-btn
-          v-else
-          dense
-          flat
-          round
-          icon="more_vert"
-          class="btn-ghost"
-          @click="topbarDrawerOpen = true"
-        >
-          <q-tooltip>{{ t('editorPage.moreActionsTooltip') }}</q-tooltip>
-        </q-btn>
-
-        <!-- q-dialog position="right", pas un vrai q-drawer — celui-ci
-             exigerait de vivre dans MainLayout.vue (frère de
-             q-page-container à l'intérieur du q-layout partagé par TOUTES
-             les pages), alors que tout l'état affiché ici est propre à
-             cette page. position="right" donne le même glissement latéral
-             plein écran sans toucher au layout partagé. -->
-        <q-dialog v-model="topbarDrawerOpen" position="right">
-          <q-card class="topbar-drawer">
-            <div class="topbar-drawer-header">
-              <span class="text-subtitle1">{{ t('editorPage.moreActionsTooltip') }}</span>
-              <div class="spacer" />
-              <q-btn dense flat round icon="close" v-close-popup />
-            </div>
-            <q-separator />
-            <q-list dense class="topbar-drawer-list">
-              <q-item clickable v-close-popup @click="globalSearchDialogRef?.open()">
-                <q-item-section avatar><q-icon name="search" /></q-item-section>
-                <q-item-section>{{ t('editorPage.globalSearchTooltip') }}</q-item-section>
-              </q-item>
-
-              <q-item clickable v-close-popup @click="conceptsDialogRef?.open()">
-                <q-item-section avatar><q-icon name="help_outline" /></q-item-section>
-                <q-item-section>{{ t('editorPage.conceptsTooltip') }}</q-item-section>
-              </q-item>
-
-              <q-item clickable @click="focusPreview = !focusPreview">
-                <q-item-section avatar>
-                  <q-icon :name="focusPreview ? 'visibility_off' : 'smartphone'" />
-                </q-item-section>
-                <q-item-section>{{
-                  focusPreview ? t('editorPage.showEditing') : t('editorPage.previewOnly')
-                }}</q-item-section>
-              </q-item>
-
-              <q-item clickable v-close-popup @click="restartPreview">
-                <q-item-section avatar><q-icon name="refresh" /></q-item-section>
-                <q-item-section>{{ t('editorPage.restartPreviewTooltip') }}</q-item-section>
-              </q-item>
-
-              <q-item>
-                <q-item-section>
-                  <CloudSyncButton />
-                </q-item-section>
-              </q-item>
-
-              <q-separator />
-
-              <q-item clickable @click="runValidation">
-                <q-item-section avatar>
-                  <q-spinner v-if="validating" size="20px" />
-                  <q-icon v-else name="fact_check" />
-                </q-item-section>
-                <q-item-section>{{ t('editorPage.validateLabel') }}</q-item-section>
-              </q-item>
-
-              <q-item clickable :disable="openingBuildStepper" @click="openBuildStepper">
-                <q-item-section avatar>
-                  <q-spinner v-if="openingBuildStepper" size="20px" color="primary" />
-                  <q-icon v-else name="rocket_launch" color="primary" />
-                </q-item-section>
-                <q-item-section>{{ t('editorPage.buildLabel') }}</q-item-section>
-              </q-item>
-
-              <q-item clickable v-close-popup @click="webPreviewDialogRef?.open()">
-                <q-item-section avatar><q-icon name="smartphone" color="primary" /></q-item-section>
-                <q-item-section>{{ t('editorPage.webPreviewLabel') }}</q-item-section>
-              </q-item>
-            </q-list>
-          </q-card>
-        </q-dialog>
-
-        <!-- Undo/redo — même règle que Enregistrer juste en dessous :
-             toujours visible, jamais repliée dans le menu compact. -->
-        <q-btn dense flat round icon="undo" :disable="!canUndo" @click="undo">
-          <q-tooltip>{{ t('editorPage.undoTooltip') }}</q-tooltip>
-        </q-btn>
-        <q-btn dense flat round icon="redo" :disable="!canRedo" @click="redo">
-          <q-tooltip>{{ t('editorPage.redoTooltip') }}</q-tooltip>
-        </q-btn>
-
-        <!-- Toujours visible, dans les deux modes, même emplacement à
-             l'extrémité droite — action principale, ne doit jamais se
-             retrouver repliée dans le menu. -->
-        <q-btn
-          dense
-          unelevated
-          no-caps
-          icon="save"
-          :label="t('editorPage.saveBtn')"
-          color="primary"
-          :disable="!dirty"
-          @click="save"
-        />
-
-        <!-- Réglages (langue éditeur/sauvegarde locale+cloud/changer de
-             projet) — regroupés dans un seul dialogue plutôt que dupliqués
-             entre la barre large et le tiroir compact (voir
-             EditorSettingsDialog.vue). Tout à droite, après Enregistrer —
-             dernier item de la barre, un seul bouton, pas de variante
-             compacte nécessaire. -->
-        <q-btn
-          dense
-          flat
-          round
-          icon="settings"
-          class="btn-ghost"
-          @click="editorSettingsDialogRef?.open()"
-        >
-          <q-tooltip>{{ t('editorSettings.title') }}</q-tooltip>
-        </q-btn>
         <EditorSettingsDialog
           ref="editorSettingsDialogRef"
           :autosave="autosave"
@@ -301,16 +135,11 @@
           @update:autosave="autosave = $event"
           @switch-project="closeProject"
         />
-        <GlobalSearchDialog
-          ref="globalSearchDialogRef"
-          @navigate="(descriptor, hint) => navigateToResource(descriptor, hint)"
-          @open-flags="flagsDialogOpen = true"
-        />
+        <GlobalSearchDialog ref="globalSearchDialogRef" @navigate="followLink" />
         <ConceptsDialog ref="conceptsDialogRef" />
-      </div>
 
-      <div class="panes">
-        <!-- Default state for the Chapitres tab: nothing selected yet =
+        <div class="panes">
+          <!-- Default state for the Chapitres tab: nothing selected yet =
              full-bleed graph, no form/preview clutter (user feedback: the
              3-pane split made the graph itself unreadably cramped and the
              UI noisy before a chapter is even picked). A separate absolute
@@ -329,324 +158,290 @@
              `selectedIndex`, which hides this overlay and reveals the
              chapter-page overlay below (which has a "← Retour au graphe"
              button to come back). -->
-        <!-- `<transition>` works fine wrapping a v-show'd element — it only
+          <!-- `<transition>` works fine wrapping a v-show'd element — it only
              toggles CSS classes around the show/hide, the element itself
              never unmounts, so this doesn't reopen the Teleport-target risk
              the comments below are so careful about. -->
-        <transition name="pane-fade">
-          <div v-show="graphActive" class="graph-fullscreen">
-            <ChapterGraph
-              v-model="selectedIndex"
-              :active="graphActive"
-              @preview-from="previewFrom"
-            />
-          </div>
-        </transition>
+          <transition name="pane-fade">
+            <div v-show="graphActive" class="graph-fullscreen">
+              <ChapterGraph
+                v-model="selectedIndex"
+                :active="graphActive"
+                @preview-from="previewFrom"
+              />
+            </div>
+          </transition>
 
-        <!-- Once a chapter IS selected: a full-page 2-pane layout (form |
+          <!-- Once a chapter IS selected: a full-page 2-pane layout (form |
              phone), no graph column at all. v-show on the wrapper (see
              above) + v-if on the inner content (guards `selectedChapter.*`
              field access for when this is hidden and selectedChapter is
              null) — #phone-slot-chapterpage itself must stay permanently
              in the DOM regardless of which of the two states is active. -->
-        <transition name="pane-fade">
-          <div
-            v-show="!focusPreview && viewMode === 'chapters' && selectedChapter"
-            class="chapter-page-fullscreen"
-          >
-            <q-splitter v-model="splitInner" :limits="[30, 85]" class="full-splitter">
-              <template #before>
-                <div class="pane timeline-pane">
-                  <template v-if="selectedChapter">
-                    <div class="panel chapter-header">
-                      <q-btn
-                        dense
-                        flat
-                        round
-                        icon="arrow_back"
-                        class="btn-ghost"
-                        @click="selectedIndex = null"
-                      >
-                        <q-tooltip>{{ t('editorPage.backToGraphTooltip') }}</q-tooltip>
-                      </q-btn>
-                      <q-input
-                        dense
-                        outlined
-                        ref="chapterTitleInputRef"
-                        :label="t('editorPage.chapterTitleLabel')"
-                        v-model="selectedChapter.title"
-                        @blur="renameChapterIfNeeded"
-                      >
-                        <template #append>
-                          <EmojiPickerBtn
-                            @pick="
-                              (e) =>
-                                (selectedChapter.title = insertEmojiAtCaret(
-                                  chapterTitleInputRef,
-                                  selectedChapter.title,
-                                  e,
-                                ))
-                            "
-                          />
-                        </template>
-                      </q-input>
-                      <q-btn
-                        dense
-                        flat
-                        round
-                        icon="play_arrow"
-                        color="primary"
-                        class="btn-ghost"
-                        @click="previewFrom(selectedChapter.id)"
-                      >
-                        <q-tooltip>{{ t('editorPage.previewFromChapterTooltip') }}</q-tooltip>
-                      </q-btn>
-                      <q-btn
-                        dense
-                        flat
-                        round
-                        icon="flag"
-                        class="btn-ghost"
-                        @click="flagsDialogOpen = true"
-                      >
-                        <q-tooltip>{{ t('editorPage.flagsTooltip') }}</q-tooltip>
-                      </q-btn>
-                    </div>
+          <transition name="pane-fade">
+            <div
+              v-show="!focusPreview && viewMode === 'chapters' && selectedChapter"
+              class="chapter-page-fullscreen"
+            >
+              <q-splitter v-model="splitInner" :limits="[30, 85]" class="full-splitter">
+                <template #before>
+                  <div class="pane timeline-pane">
+                    <template v-if="selectedChapter">
+                      <div class="panel chapter-header">
+                        <q-input
+                          dense
+                          outlined
+                          ref="chapterTitleInputRef"
+                          :label="t('editorPage.chapterTitleLabel')"
+                          v-model="selectedChapter.title"
+                          @blur="renameChapterIfNeeded"
+                        >
+                          <template #append>
+                            <EmojiPickerBtn
+                              @pick="
+                                (e) =>
+                                  (selectedChapter.title = insertEmojiAtCaret(
+                                    chapterTitleInputRef,
+                                    selectedChapter.title,
+                                    e,
+                                  ))
+                              "
+                            />
+                          </template>
+                        </q-input>
+                        <q-btn
+                          dense
+                          flat
+                          round
+                          icon="play_arrow"
+                          color="primary"
+                          class="btn-ghost"
+                          @click="previewFrom(selectedChapter.id)"
+                        >
+                          <q-tooltip>{{ t('editorPage.previewFromChapterTooltip') }}</q-tooltip>
+                        </q-btn>
+                        <q-btn
+                          dense
+                          flat
+                          round
+                          icon="flag"
+                          class="btn-ghost"
+                          @click="flagsDialogOpen = true"
+                        >
+                          <q-tooltip>{{ t('editorPage.flagsTooltip') }}</q-tooltip>
+                        </q-btn>
+                      </div>
 
-                    <ChapterEndScreenForm v-if="isEndingChapter" :chapter="selectedChapter" />
+                      <ChapterEndScreenForm v-if="isEndingChapter" :chapter="selectedChapter" />
 
-                    <TimelineEditor :entries="selectedChapter.timeline" />
-                  </template>
-                </div>
-              </template>
-              <template #after>
-                <div class="pane preview-pane">
-                  <div id="phone-slot-chapterpage"></div>
-                </div>
-              </template>
-            </q-splitter>
-          </div>
-        </transition>
+                      <TimelineEditor :entries="selectedChapter.timeline" />
+                    </template>
+                  </div>
+                </template>
+                <template #after>
+                  <div class="pane preview-pane">
+                    <div id="phone-slot-chapterpage" class="phone-slot"></div>
+                  </div>
+                </template>
+              </q-splitter>
+            </div>
+          </transition>
 
-        <!-- Both layouts stay permanently mounted (v-show, not v-if/v-else) —
+          <!-- Both layouts stay permanently mounted (v-show, not v-if/v-else) —
            only their CSS display toggles with focusPreview. A single
            <PhoneShell/> lives outside both, Teleported into whichever
            layout's slot is currently visible: v-if/v-else here would
            unmount/remount PhoneShell on every "Aperçu seul" toggle (the
            same bug already fixed once for viewMode tab switches — see the
            note below — this is the other place it still existed). -->
-        <div v-show="focusPreview" class="pane preview-pane focus-mode">
-          <!-- The topbar's "Aperçu seul" toggle does the exact same thing,
+          <div v-show="focusPreview" class="pane preview-pane focus-mode">
+            <!-- The topbar's "Aperçu seul" toggle does the exact same thing,
                but it's easy to miss once you're staring at a full-screen
                phone — a small "click to exit" hint right where the eye
                already is doesn't require reading the toolbar first. -->
-          <button class="preview-exit-hint" @click="focusPreview = false">
-            <q-icon name="visibility_off" size="14px" />
-            {{ t('editorPage.previewExitHint') }}
-          </button>
-          <div id="phone-slot-focus"></div>
-        </div>
+            <button class="preview-exit-hint" @click="focusPreview = false">
+              <q-icon name="visibility_off" size="14px" />
+              {{ t('editorPage.previewExitHint') }}
+            </button>
+            <div id="phone-slot-focus" class="phone-slot"></div>
+          </div>
 
-        <!-- Single splitter tree shared by all view modes — only the
+          <!-- Single splitter tree shared by all view modes — only the
            list/form content inside switches with viewMode. PhoneShell stays
            mounted at the same template position across tab switches so it
            never gets destroyed/recreated (it used to live in separate
            branches, one per viewMode, which made Vue tear down and reboot
            the whole preview on every tab click). -->
-        <q-splitter
-          v-show="!focusPreview"
-          v-model="splitOuter"
-          :limits="viewMode === 'chapters' ? [20, 70] : [12, 45]"
-          class="full-splitter"
-        >
-          <template #before>
-            <q-tab-panels class="pane chapters-pane" v-model="viewMode" animated>
-              <q-tab-panel name="reactions" class="data-panel">
-                <q-tabs
-                  dense
-                  no-caps
-                  v-model="reactionsSubTab"
-                  class="data-subtabs"
-                  active-color="primary"
-                  indicator-color="primary"
-                  align="left"
-                >
-                  <q-tab name="events" :label="t('editorPage.reactionsSubEvents')" />
-                  <q-tab name="automations" :label="t('editorPage.reactionsSubAutomations')" />
-                </q-tabs>
-                <q-separator />
-                <div class="data-subpanel">
-                  <EventList v-if="reactionsSubTab === 'events'" v-model="selectedEventIndex" />
-                  <AutomationList
-                    v-else-if="reactionsSubTab === 'automations'"
-                    v-model="selectedAutomationIndex"
-                  />
-                </div>
-              </q-tab-panel>
-              <q-tab-panel name="interactions">
-                <InteractionDefList v-model="selectedInteractionIndex" />
-              </q-tab-panel>
-              <q-tab-panel name="apps">
-                <CustomAppList v-model="selectedCustomAppIndex" />
-              </q-tab-panel>
-              <q-tab-panel name="data" class="data-panel">
-                <q-tabs
-                  dense
-                  no-caps
-                  v-model="dataSubTab"
-                  class="data-subtabs"
-                  active-color="primary"
-                  indicator-color="primary"
-                  align="left"
-                >
-                  <q-tab name="flags" :label="t('editorPage.dataSubFlags')" />
-                  <q-tab name="schemas" :label="t('editorPage.dataSubSchemas')" />
-                  <q-tab name="contacts" :label="t('editorPage.dataSubContacts')" />
-                  <q-tab name="threads" :label="t('editorPage.dataSubThreads')" />
-                </q-tabs>
-                <q-separator />
-                <div class="data-subpanel">
+          <q-splitter
+            v-show="!focusPreview"
+            :model-value="hasListPane ? splitOuter : 0"
+            :limits="hasListPane ? [12, 45] : [0, 45]"
+            :separator-style="hasListPane ? undefined : 'display: none'"
+            class="full-splitter"
+            @update:model-value="(v) => hasListPane && (splitOuter = v)"
+          >
+            <template #before>
+              <q-tab-panels class="pane chapters-pane" v-model="viewMode" animated>
+                <q-tab-panel name="reactions" class="data-panel">
+                  <q-tabs
+                    dense
+                    no-caps
+                    v-model="reactionsSubTab"
+                    class="data-subtabs"
+                    active-color="primary"
+                    indicator-color="primary"
+                    align="left"
+                  >
+                    <q-tab name="events" :label="t('editorPage.reactionsSubEvents')" />
+                    <q-tab name="automations" :label="t('editorPage.reactionsSubAutomations')" />
+                  </q-tabs>
+                  <q-separator />
+                  <div class="data-subpanel">
+                    <EventList v-if="reactionsSubTab === 'events'" v-model="selectedEventIndex" />
+                    <AutomationList
+                      v-else-if="reactionsSubTab === 'automations'"
+                      v-model="selectedAutomationIndex"
+                    />
+                  </div>
+                </q-tab-panel>
+                <q-tab-panel name="interactions">
+                  <InteractionDefList v-model="selectedInteractionIndex" />
+                </q-tab-panel>
+                <q-tab-panel name="apps">
+                  <CustomAppList v-model="selectedCustomAppIndex" />
+                </q-tab-panel>
+                <q-tab-panel name="data">
                   <EntitySchemaList v-if="dataSubTab === 'schemas'" v-model="selectedSchemaIndex" />
                   <ContactList
                     v-else-if="dataSubTab === 'contacts'"
                     v-model="selectedContactIndex"
                   />
                   <ThreadList v-else-if="dataSubTab === 'threads'" v-model="selectedThreadIndex" />
-                  <div v-else class="empty-state">
-                    <q-icon name="flag" size="40px" />
-                    {{ t('editorPage.flagsSubtabHint') }}
+                </q-tab-panel>
+                <q-tab-panel name="game" />
+                <q-tab-panel name="assets">
+                  <AssetTree v-model="selectedAssetFolder" />
+                </q-tab-panel>
+                <q-tab-panel name="i18n"><LocaleList v-model="selectedLocale" /> </q-tab-panel>
+                <q-tab-panel name="seed"
+                  ><SeedBucketList v-model="selectedSeedBucket" />
+                </q-tab-panel>
+              </q-tab-panels>
+            </template>
+
+            <template #after>
+              <q-splitter v-model="splitInner" :limits="[30, 85]" class="full-splitter">
+                <template #before>
+                  <q-tab-panels
+                    v-model="viewMode"
+                    animated
+                    transition-prev="fade"
+                    transition-next="fade"
+                    class="pane timeline-pane"
+                  >
+                    <q-tab-panel name="reactions">
+                      <template v-if="reactionsSubTab === 'events'">
+                        <EventForm v-if="selectedEvent" :event="selectedEvent" />
+                        <div v-else class="empty-state">
+                          <q-icon name="sensors" size="40px" />
+                          {{ t('editorPage.eventsEmptyState') }}
+                        </div>
+                      </template>
+                      <template v-else-if="reactionsSubTab === 'automations'">
+                        <AutomationForm v-if="selectedAutomationDef" :def="selectedAutomationDef" />
+                        <div v-else class="empty-state">
+                          <q-icon name="bolt" size="40px" />
+                          {{ t('editorPage.automationsEmptyState') }}
+                        </div>
+                      </template>
+                    </q-tab-panel>
+
+                    <q-tab-panel name="interactions">
+                      <InteractionDefForm
+                        v-if="selectedInteractionDef"
+                        :def="selectedInteractionDef"
+                      />
+                      <div v-else class="empty-state">
+                        <q-icon name="touch_app" size="40px" />
+                        {{ t('editorPage.interactionsEmptyState') }}
+                      </div>
+                    </q-tab-panel>
+
+                    <q-tab-panel name="apps">
+                      <CustomAppEditor
+                        v-if="selectedCustomApp"
+                        :def="selectedCustomApp"
+                        :test-mode-on="testModeOn"
+                        @toggle-test-mode="toggleTestMode"
+                      />
+                      <div v-else class="empty-state">
+                        <q-icon name="widgets" size="40px" />
+                        {{ t('editorPage.appsEmptyState') }}
+                      </div>
+                    </q-tab-panel>
+
+                    <q-tab-panel name="data">
+                      <FlagsPanel v-if="dataSubTab === 'flags'" :game="story.project.gameConfig" />
+                      <template v-else-if="dataSubTab === 'schemas'">
+                        <EntitySchemaForm v-if="selectedSchemaDef" :def="selectedSchemaDef" />
+                        <div v-else class="empty-state">
+                          <q-icon name="dataset" size="40px" />
+                          {{ t('editorPage.schemasEmptyState') }}
+                        </div>
+                      </template>
+                      <template v-else-if="dataSubTab === 'contacts'">
+                        <ContactForm v-if="selectedContact" :contact="selectedContact" />
+                        <div v-else class="empty-state">
+                          <q-icon name="contacts" size="40px" />
+                          {{ t('editorPage.contactsEmptyState') }}
+                        </div>
+                      </template>
+                      <template v-else-if="dataSubTab === 'threads'">
+                        <ThreadForm v-if="selectedThread" :thread="selectedThread" />
+                        <div v-else class="empty-state">
+                          <q-icon name="groups" size="40px" />
+                          {{ t('editorPage.threadsEmptyState') }}
+                        </div>
+                      </template>
+                    </q-tab-panel>
+
+                    <q-tab-panel name="game">
+                      <GameForm :game="story.project.gameConfig" />
+                    </q-tab-panel>
+
+                    <q-tab-panel name="assets">
+                      <AssetsPanel v-model:folder="selectedAssetFolder" />
+                    </q-tab-panel>
+
+                    <q-tab-panel name="i18n">
+                      <I18nBucketEditor
+                        v-if="selectedLocale"
+                        :locale="selectedLocale"
+                        v-model:bucket="selectedBucket"
+                      />
+                      <div v-else class="empty-state">
+                        <q-icon name="translate" size="40px" />
+                        {{ t('editorPage.i18nEmptyState') }}
+                      </div>
+                    </q-tab-panel>
+
+                    <q-tab-panel name="seed">
+                      <SeedBucketEditor :bucket="selectedSeedBucket" />
+                    </q-tab-panel>
+                  </q-tab-panels>
+                </template>
+
+                <template #after>
+                  <div class="pane preview-pane">
+                    <div id="phone-slot-docked" class="phone-slot"></div>
+                    <VariableInspectorPanel v-if="viewMode === 'apps'" />
                   </div>
-                </div>
-              </q-tab-panel>
-              <q-tab-panel name="game">
-                <div class="empty-state">
-                  <q-icon name="sports_esports" size="40px" />
-                  {{ t('editorPage.gameEmptyState') }}
-                </div>
-              </q-tab-panel>
-              <q-tab-panel name="assets">
-                <AssetTree v-model="selectedAssetFolder" />
-              </q-tab-panel>
-              <q-tab-panel name="i18n"><LocaleList v-model="selectedLocale" /> </q-tab-panel>
-              <q-tab-panel name="seed"
-                ><SeedBucketList v-model="selectedSeedBucket" />
-              </q-tab-panel>
-            </q-tab-panels>
-          </template>
+                </template>
+              </q-splitter>
+            </template>
+          </q-splitter>
 
-          <template #after>
-            <q-splitter v-model="splitInner" :limits="[30, 85]" class="full-splitter">
-              <template #before>
-                <q-tab-panels
-                  v-model="viewMode"
-                  animated
-                  transition-prev="fade"
-                  transition-next="fade"
-                  class="pane timeline-pane"
-                >
-                  <q-tab-panel name="reactions">
-                    <template v-if="reactionsSubTab === 'events'">
-                      <EventForm v-if="selectedEvent" :event="selectedEvent" />
-                      <div v-else class="empty-state">
-                        <q-icon name="sensors" size="40px" />
-                        {{ t('editorPage.eventsEmptyState') }}
-                      </div>
-                    </template>
-                    <template v-else-if="reactionsSubTab === 'automations'">
-                      <AutomationForm v-if="selectedAutomationDef" :def="selectedAutomationDef" />
-                      <div v-else class="empty-state">
-                        <q-icon name="bolt" size="40px" />
-                        {{ t('editorPage.automationsEmptyState') }}
-                      </div>
-                    </template>
-                  </q-tab-panel>
-
-                  <q-tab-panel name="interactions">
-                    <InteractionDefForm
-                      v-if="selectedInteractionDef"
-                      :def="selectedInteractionDef"
-                    />
-                    <div v-else class="empty-state">
-                      <q-icon name="touch_app" size="40px" />
-                      {{ t('editorPage.interactionsEmptyState') }}
-                    </div>
-                  </q-tab-panel>
-
-                  <q-tab-panel name="apps">
-                    <CustomAppEditor
-                      v-if="selectedCustomApp"
-                      :def="selectedCustomApp"
-                      :test-mode-on="testModeOn"
-                      @toggle-test-mode="toggleTestMode"
-                    />
-                    <div v-else class="empty-state">
-                      <q-icon name="widgets" size="40px" />
-                      {{ t('editorPage.appsEmptyState') }}
-                    </div>
-                  </q-tab-panel>
-
-                  <q-tab-panel name="data">
-                    <FlagsPanel v-if="dataSubTab === 'flags'" :game="story.project.gameConfig" />
-                    <template v-else-if="dataSubTab === 'schemas'">
-                      <EntitySchemaForm v-if="selectedSchemaDef" :def="selectedSchemaDef" />
-                      <div v-else class="empty-state">
-                        <q-icon name="dataset" size="40px" />
-                        {{ t('editorPage.schemasEmptyState') }}
-                      </div>
-                    </template>
-                    <template v-else-if="dataSubTab === 'contacts'">
-                      <ContactForm v-if="selectedContact" :contact="selectedContact" />
-                      <div v-else class="empty-state">
-                        <q-icon name="contacts" size="40px" />
-                        {{ t('editorPage.contactsEmptyState') }}
-                      </div>
-                    </template>
-                    <template v-else-if="dataSubTab === 'threads'">
-                      <ThreadForm v-if="selectedThread" :thread="selectedThread" />
-                      <div v-else class="empty-state">
-                        <q-icon name="groups" size="40px" />
-                        {{ t('editorPage.threadsEmptyState') }}
-                      </div>
-                    </template>
-                  </q-tab-panel>
-
-                  <q-tab-panel name="game">
-                    <GameForm :game="story.project.gameConfig" />
-                  </q-tab-panel>
-
-                  <q-tab-panel name="assets">
-                    <AssetsPanel v-model:folder="selectedAssetFolder" />
-                  </q-tab-panel>
-
-                  <q-tab-panel name="i18n">
-                    <I18nBucketEditor
-                      v-if="selectedLocale"
-                      :locale="selectedLocale"
-                      v-model:bucket="selectedBucket"
-                    />
-                    <div v-else class="empty-state">
-                      <q-icon name="translate" size="40px" />
-                      {{ t('editorPage.i18nEmptyState') }}
-                    </div>
-                  </q-tab-panel>
-
-                  <q-tab-panel name="seed">
-                    <SeedBucketEditor :bucket="selectedSeedBucket" />
-                  </q-tab-panel>
-                </q-tab-panels>
-              </template>
-
-              <template #after>
-                <div class="pane preview-pane">
-                  <div id="phone-slot-docked"></div>
-                  <VariableInspectorPanel v-if="viewMode === 'apps'" />
-                </div>
-              </template>
-            </q-splitter>
-          </template>
-        </q-splitter>
-
-        <!-- defer (Vue 3.5+) — the target divs live inside the same render
+          <!-- defer (Vue 3.5+) — the target divs live inside the same render
            tree as this Teleport (nested in q-splitter slots above), not
            some pre-existing DOM node outside the component tree, so they
            don't exist yet on the very first synchronous mount pass without
@@ -661,25 +456,26 @@
            driven by the same reactive state (viewMode/selectedChapter), so
            the target always exists whenever this computed points at it,
            same safety property the original two targets already relied on. -->
-        <Teleport
-          defer
-          :to="
-            focusPreview
-              ? '#phone-slot-focus'
-              : viewMode === 'chapters' && selectedChapter
-                ? '#phone-slot-chapterpage'
-                : '#phone-slot-docked'
-          "
-        >
-          <!-- Always the raised size cap (600x1200 vs. 480x960 default, see
+          <Teleport
+            defer
+            :to="
+              focusPreview
+                ? '#phone-slot-focus'
+                : viewMode === 'chapters' && selectedChapter
+                  ? '#phone-slot-chapterpage'
+                  : '#phone-slot-docked'
+            "
+          >
+            <!-- Always the raised size cap (600x1200 vs. 480x960 default, see
                PhoneShell.vue's own `large` comment) — not just in focus
                mode. The docked/chapter-page panes are user-resizable
                splitters with plenty of room on anything but a small window,
                and PhoneShell's own min(94vw, cap, 94vh*9/18) sizing already
                shrinks it back down on a narrower one — so there was never a
                real reason to cap it lower there specifically. -->
-          <PhoneShell large />
-        </Teleport>
+            <PhoneShell large />
+          </Teleport>
+        </div>
       </div>
 
       <!-- Opened from the chapter-header "flag" button (not a tab — flags
@@ -764,6 +560,8 @@ import SeedBucketList from '@/editor/components/SeedBucketList.vue'
 import SeedBucketEditor from '@/editor/components/SeedBucketEditor.vue'
 import EmojiPickerBtn from '@/components/shared/EmojiPickerBtn.vue'
 import { insertEmojiAtCaret } from '@/components/shared/emojiInsert'
+import EditorNav from '@/editor/components/EditorNav.vue'
+import EditorHeader from '@/editor/components/EditorHeader.vue'
 import EditorSettingsDialog from '@/editor/components/EditorSettingsDialog.vue'
 import GlobalSearchDialog from '@/editor/components/GlobalSearchDialog.vue'
 import ConceptsDialog from '@/editor/components/ConceptsDialog.vue'
@@ -772,6 +570,7 @@ import WebPreviewDialog from '@/editor/components/WebPreviewDialog.vue'
 import BuildStepper from '@/editor/components/BuildStepper.vue'
 import CloudSyncButton from '@/editor/components/CloudSyncButton.vue'
 import { useUndoHistory, descriptorsEqual } from '@/editor/composables/useUndoHistory'
+import { SECTIONS, locate } from '@/editor/utils/sections'
 import { useEditorI18n } from '@/editor/i18n'
 
 const { t } = useEditorI18n()
@@ -793,34 +592,11 @@ const story = useStoryStore()
 const phone = usePhoneStore()
 const chapterTitleInputRef = ref(null)
 
-// Repli des actions secondaires de la toolbar en dessous de cette largeur
-// (voir docs/ topbar plan) — calé sur le contenu réel de la toolbar (~15
-// éléments : nom de projet + 10 onglets + ~10 boutons/toggles), pas sur
-// les breakpoints génériques Quasar (sm=1024 ne colle pas, la fenêtre par
-// défaut de l'app fait déjà 1000×600). Constante à réajuster après un
-// premier essai visuel si besoin.
+// Below this width the menu keeps its 6 entries in the same order, but only
+// shows an icon and a short name (the default window is 1000px wide).
 const $q = useQuasar()
-const TOPBAR_COLLAPSE_WIDTH = 1300
-const topbarCompact = computed(() => $q.screen.width < TOPBAR_COLLAPSE_WIDTH)
-const topbarDrawerOpen = ref(false)
-const navDrawerOpen = ref(false)
-
-// Alimente le drawer de navigation compact — mêmes 9 destinations que la
-// q-tabs pleine largeur, mais avec un libellé COURT (tabReactions/
-// tabInteractions/tabApps sont des phrases-tooltip complètes, trop longues
-// pour une ligne de liste — voir editorPage.navLabel* ci-dessous), pas la
-// description longue utilisée comme tooltip sur les onglets en icône.
-const NAV_TABS = [
-  { name: 'chapters', icon: 'auto_stories', labelKey: 'editorPage.tabChapters' },
-  { name: 'reactions', icon: 'sensors', labelKey: 'editorPage.navLabelReactions' },
-  { name: 'interactions', icon: 'touch_app', labelKey: 'editorPage.navLabelInteractions' },
-  { name: 'apps', icon: 'widgets', labelKey: 'editorPage.navLabelApps' },
-  { name: 'data', icon: 'storage', labelKey: 'editorPage.navLabelData' },
-  { name: 'game', icon: 'sports_esports', labelKey: 'editorPage.tabGame' },
-  { name: 'assets', icon: 'folder', labelKey: 'editorPage.tabAssets' },
-  { name: 'i18n', icon: 'translate', labelKey: 'editorPage.tabI18n' },
-  { name: 'seed', icon: 'inventory_2', labelKey: 'editorPage.tabSeed' },
-]
+const NAV_COMPACT_WIDTH = 1300
+const navCompact = computed(() => $q.screen.width < NAV_COMPACT_WIDTH)
 
 const flagsDialogOpen = ref(false)
 const webPreviewDialogRef = ref(null)
@@ -921,6 +697,11 @@ const dataSubTab = ref('flags')
 // stays its OWN top-level tab: it's a gesture-sequence builder referenced by
 // id from the timeline, not a condition-driven reaction like these two.
 const reactionsSubTab = ref('events')
+// Flags and the phone's look are a single page each: no list to pick from, so
+// the left pane closes instead of holding a placeholder.
+const hasListPane = computed(
+  () => viewMode.value !== 'game' && !(viewMode.value === 'data' && dataSubTab.value === 'flags'),
+)
 // Selected folder path within assets/ ('' = root) — same lift-state-up
 // pattern as the selection refs above, shared between AssetTree (left pane)
 // and AssetsPanel (middle pane, filters its grid to this folder).
@@ -1108,6 +889,89 @@ function currentNavHint() {
     return { viewMode: 'flags' }
   }
   return null
+}
+
+// ---- Menu, tabs, position (see utils/sections.js) ----
+const place = computed(() => locate(viewMode.value, dataSubTab.value))
+const sectionName = (section) => t(`editorNav.sections.${section.id}.name`)
+const tabName = (tab) => t(`editorNav.tabs.${tab.id}`)
+const headerTabs = computed(() =>
+  place.value.section.tabs.map((tab) => ({ id: tab.id, label: tabName(tab) })),
+)
+const selectedChapterOnScreen = computed(
+  () => viewMode.value === 'chapters' && !!selectedChapter.value,
+)
+const chapterSiblings = computed(() =>
+  (story.project?.chapters || []).map((c, i) => ({
+    value: i,
+    label: c.title || c.id,
+    active: i === selectedIndex.value,
+  })),
+)
+
+function showTab(tab) {
+  if (tab.dataSubTab) dataSubTab.value = tab.dataSubTab
+  viewMode.value = tab.viewMode
+}
+
+// A click in the menu or on a tab is a fresh start: nothing to go back to.
+function goToSection(id) {
+  const section = SECTIONS.find((s) => s.id === id)
+  backTarget.value = null
+  focusPreview.value = false
+  if (id === 'story') selectedIndex.value = null
+  showTab(section.tabs[0])
+}
+
+function goToTab(id) {
+  backTarget.value = null
+  focusPreview.value = false
+  showTab(place.value.section.tabs.find((tab) => tab.id === id))
+}
+
+// Following a link that leaves the current page (search results) remembers
+// that page, so "Back to ..." can restore it exactly.
+const backTarget = ref(null)
+const PLACE_REFS = {
+  viewMode,
+  dataSubTab,
+  reactionsSubTab,
+  selectedIndex,
+  selectedContactIndex,
+  selectedThreadIndex,
+  selectedEventIndex,
+  selectedInteractionIndex,
+  selectedCustomAppIndex,
+  selectedSchemaIndex,
+  selectedAutomationIndex,
+  selectedAssetFolder,
+  selectedLocale,
+  selectedBucket,
+  selectedSeedBucket,
+}
+function capturePlace() {
+  return Object.fromEntries(Object.entries(PLACE_REFS).map(([key, r]) => [key, r.value]))
+}
+function placeLabel() {
+  if (selectedChapterOnScreen.value) return selectedChapter.value.title || selectedChapter.value.id
+  const { section, tab } = place.value
+  return section.tabs.length > 1 ? tabName(tab) : sectionName(section)
+}
+
+function followLink(descriptor, hint) {
+  const from = { label: placeLabel(), state: capturePlace() }
+  if (!navigateToResource(descriptor, hint)) return
+  const now = capturePlace()
+  if (Object.keys(now).some((key) => now[key] !== from.state[key])) backTarget.value = from
+}
+
+function goBack() {
+  const { state } = backTarget.value
+  backTarget.value = null
+  focusPreview.value = false
+  // Chapters and apps may have been deleted since: an index past the end
+  // simply shows the list, same as on first open.
+  for (const [key, value] of Object.entries(state)) PLACE_REFS[key].value = value
 }
 
 // The object currently watched for the dirty flag/autosave.
@@ -1736,13 +1600,21 @@ async function openBuildStepper() {
 .editor-page {
   height: 100vh;
   display: flex;
-  flex-direction: column;
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-ui);
 }
 
+/* Everything to the right of the menu: header, then the page itself. */
+.workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .editor-empty {
+  flex: 1;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -1753,75 +1625,19 @@ async function openBuildStepper() {
   font-size: var(--text-sm);
 }
 
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--header-height);
-  flex-shrink: 0;
-  padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
-}
-
-.project-name {
-  flex-shrink: 1;
-  min-width: 0;
-  max-width: 240px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: 600;
-  font-size: var(--text-base);
-}
-
 .dirty-dot {
+  flex-shrink: 0;
   color: var(--color-warning);
   font-size: var(--text-sm);
 }
 
-.view-tabs {
-  margin-left: var(--space-3);
+.header-btn {
+  flex-shrink: 0;
+  padding: 0 var(--space-3);
 }
 
-.spacer {
-  flex: 1;
-}
-
-.topbar-divider {
-  width: 1px;
-  align-self: stretch;
-  margin: var(--space-2) 0;
-  background: var(--color-border);
-}
-
-/* Panneau "more_vert" replié (voir topbarCompact) — q-dialog
-   position="right", pas un q-menu : plein confort pour des rangées qui
-   embarquent des composants entiers (EditorLangSwitch/CloudSyncButton),
-   trop à l'étroit dans un dropdown classique. */
-.topbar-drawer {
-  width: 280px;
-  max-width: 85vw;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.topbar-drawer-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-}
-
-.topbar-drawer-list {
-  flex: 1;
-  overflow-y: auto;
-}
-
-.nav-item-active {
-  color: var(--color-accent);
-  background: var(--color-accent-tint);
+.header-btn :deep(.on-left) {
+  margin-right: var(--space-2);
 }
 
 .btn-ghost {
@@ -1947,6 +1763,24 @@ async function openBuildStepper() {
   justify-content: center;
   padding: var(--space-4);
   background: var(--color-bg);
+}
+
+/* The phone sizes itself on the window (see PhoneShell.vue), which is right in
+   the game but not here, next to a menu and under a header: inside the editor
+   it fits the room its slot really has. */
+.phone-slot {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.phone-slot :deep(.phone-frame.large) {
+  width: min(100cqw - 8px, 600px, (100cqh - 8px) / 2);
+  height: min(100cqh - 8px, 1200px, (100cqw - 8px) * 2);
 }
 
 .preview-pane.focus-mode {

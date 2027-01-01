@@ -1,6 +1,6 @@
 <template>
   <div class="schema-list">
-    <div class="pane-label">{{ t('editorPage.tabSchemas') }}</div>
+    <div class="pane-label">{{ t('editorNav.tabs.sheets') }}</div>
 
     <div v-if="!schemas.length" class="empty-hint">{{ t('entitySchemaList.empty') }}</div>
 

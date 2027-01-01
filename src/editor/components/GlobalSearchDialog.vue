@@ -49,7 +49,7 @@ import { useStoryStore } from '@/engine/stores/story'
 import { searchProject } from '@/project/searchProject'
 import { useEditorI18n } from '@/editor/i18n'
 
-const emit = defineEmits(['navigate', 'open-flags'])
+const emit = defineEmits(['navigate'])
 const { t } = useEditorI18n()
 const story = useStoryStore()
 
@@ -80,10 +80,10 @@ function focusInput() {
 
 function go(result) {
   isOpen.value = false
-  // Flags have no navigable descriptor (the catalog is a dialog, not a
-  // viewMode/selection combination) — see searchProject.js's own comment.
+  // searchProject.js gives flags no descriptor of their own: they live in
+  // game.js and have their own tab (see EditorPage.vue's navigateToResource).
   if (result.kind === 'flag' || !result.descriptor) {
-    emit('open-flags')
+    emit('navigate', { kind: 'game' }, { viewMode: 'flags' })
     return
   }
   emit('navigate', result.descriptor, result.navHint)

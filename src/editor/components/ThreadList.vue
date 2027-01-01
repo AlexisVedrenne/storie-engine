@@ -1,6 +1,6 @@
 <template>
   <div class="thread-list">
-    <div class="pane-label">{{ t('editorPage.tabThreads') }}</div>
+    <div class="pane-label">{{ t('editorNav.tabs.threads') }}</div>
 
     <div
       v-for="(thread, i) in threads"

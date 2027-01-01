@@ -1,6 +1,6 @@
 <template>
   <div class="custom-app-list">
-    <div class="pane-label">{{ t('editorPage.tabApps') }}</div>
+    <div class="pane-label">{{ t('editorNav.tabs.apps') }}</div>
 
     <div v-if="!customApps.length" class="empty-hint">{{ t('customAppList.empty') }}</div>
 
