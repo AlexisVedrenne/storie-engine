@@ -40,46 +40,17 @@ export const usePhoneStore = defineStore('phone', {
     pendingScreenId: null,
     pendingThreadId: null,
 
-    // Set by BlockList.vue (src/components/phone/customApps/) when its
-    // rendered output is clicked — a direct reference to the clicked
-    // block's own object (the SAME reactive object BlockBuilder.vue is
-    // editing, not a copy/path), so the editor's block builder can
-    // auto-expand + scroll to whichever block the author just clicked in
-    // the live phone preview. Written unconditionally (cheap, no visual
-    // effect on its own) even inside a shipped/exported game, where
-    // nothing ever reads it — see docs/interactions-et-apps-custom.md.
-    editorSelectedBlock: null,
-
-    // The other direction of the link above — set by BlockBuilder.vue
-    // (src/editor/) on mouseenter/mouseleave over a block's own row, read
-    // by BlockList.vue to outline the matching element in the live phone
-    // preview. Same "written unconditionally, inert in a shipped game"
-    // spirit as editorSelectedBlock — nothing in the editor's own UI ever
-    // sets it from outside a block row, so this never fires for a player.
-    hoveredEditorBlock: null,
-
     // Which screen (the full `{id,label,blocks,...}` def, not just an id)
     // the Apps tab's own builder currently has selected — set by
-    // CustomAppEditor.vue whenever its `currentScreen` changes, read by
+    // AppBuilder.vue whenever its `currentScreen` changes, read by
     // VariableInspectorPanel.vue (pilier 07) to know which block tree to
     // scan for referenced flags/entity fields. Deliberately the BUILDER's
     // own selection, not whichever screen the live phone preview happens to
     // be showing right now (that's local state inside CustomAppRenderer.vue,
     // not reachable from EditorPage.vue, an ANCESTOR of it in the tree) —
     // an approximation, but the one that needs no new cross-component
-    // plumbing beyond the same "phone store as the editor<->preview
-    // channel" precedent editorSelectedBlock/hoveredEditorBlock already are.
+    // plumbing than this field.
     editorActiveScreen: null,
-
-    // "Click the map instead of typing x/y" (user request — hand-typing
-    // percentages was tedious). Set by BlockPropertiesForm.vue to the exact
-    // poi object being positioned (same "direct reference into the live
-    // reactive project tree" convention as editorSelectedBlock above, not a
-    // copy) while its picker is armed; MapBlock.vue's own click handler
-    // writes straight into `poi.x`/`poi.y` and clears this back to null.
-    // Only one poi can be "armed" at a time — a second click on the panel's
-    // own toggle before placing the first just re-targets it.
-    mapPoiPicker: null,
   }),
 
   actions: {
@@ -144,10 +115,6 @@ export const usePhoneStore = defineStore('phone', {
     },
     closeAppThread() {
       this.activeAppThread = null
-    },
-
-    selectCustomAppBlock(block) {
-      this.editorSelectedBlock = block
     },
 
     // used by the Settings app after a "reset phone" — puts the shell back

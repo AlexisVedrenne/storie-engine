@@ -1,9 +1,12 @@
 <template>
   <div class="list-block">
     <ListItemScope
-      v-for="c in items"
-      :key="c.id ?? c.key"
+      v-for="(c, i) in shown"
+      :key="`${c.id ?? c.key}${editor && i ? '+' : ''}`"
       :item="c"
+      :ghost="!!editor && i > 0"
+      :class="{ ghost: editor && i > 0 }"
+      :inert="editor && i > 0 ? true : undefined"
       :blocks="block.template || []"
     />
   </div>
@@ -24,7 +27,7 @@
 // through ListItemScope so the block's own `template` (a block subtree,
 // authored once) can read `{item:...}` for the current item — see
 // resolveDynamicText.js for which token set applies to which source.
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { useStoryStore } from '@/engine/stores/story'
 import ListItemScope from './ListItemScope.vue'
 
@@ -44,11 +47,20 @@ const items = computed(() => {
   if (!props.block.onlyFollowed) return all
   return all.filter((c) => story.isFollowing(c.id))
 })
+// Being built: the model even when there is nothing to list, and a few items.
+const editor = inject('blockEditor', null)
+const shown = computed(() =>
+  editor ? (items.value.length ? items.value.slice(0, 3) : [{}]) : items.value,
+)
 </script>
 
 <style scoped>
 .list-block {
   display: flex;
   flex-direction: column;
+}
+
+.ghost {
+  opacity: 0.4;
 }
 </style>

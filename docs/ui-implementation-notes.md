@@ -82,10 +82,12 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 - [x] Applis : ranger (glisser ou flèches), masquer, créer, importer, exporter (`PhoneApps.vue`). Sons (`PhoneSounds.vue`).
 - [x] Réglages du jeu (titre, icône, premier chapitre, contenu adulte, crédits) dans le menu du projet.
 - [x] « Déjà présent au début » : conversations, publications, vidéos et photos modifiées sur le téléphone (`PhoneSeed.vue`, `SeedTalk.vue`, `SeedFeed.vue`).
-- [ ] Modifier un bloc directement sur le téléphone, le glisser d'un cadre à l'autre, placer les lieux sur le plan.
+- [x] Modifier un bloc directement sur le téléphone, le glisser d'un cadre à l'autre, placer les lieux sur le plan (`AppBuilder.vue` ; les blocs sont ceux du jeu, rendus modifiables par `blockEditor`).
+- [ ] Actions des blocs en phrases, à la place de `BlockActionEditor.vue` (encore l'ancien formulaire dans la bulle).
 - [x] Prévenir quand une appli masquée est encore utilisée par l'histoire.
 - [ ] Signaler un écran ou une fenêtre que rien n'ouvre.
-- [ ] Modèles de départ pour une nouvelle appli ; reprendre le style d'une autre appli.
+- [x] Reprendre le style d'une autre appli.
+- [ ] Modèles de départ pour une nouvelle appli.
 - [ ] Renommer une appli met à jour ses usages.
 
 ### Conditions et réactions

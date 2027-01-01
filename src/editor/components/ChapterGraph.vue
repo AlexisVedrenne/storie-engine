@@ -25,7 +25,7 @@
 
     <!-- First thing a brand-new project shows — an empty canvas with only a
          floating "+" button explained nothing about what a chapter even is.
-         Same onboarding-empty-state recipe as BlockBuilder.vue's root empty
+         Same onboarding-empty-state recipe as AppBuilder.vue's root empty
          state (icon/title/detail, dashed border): purely decorative overlay,
          `pointer-events: none` on the wrapper so it never blocks dragging/
          right-clicking the canvas underneath, VueFlow keeps rendering behind

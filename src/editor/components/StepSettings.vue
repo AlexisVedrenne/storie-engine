@@ -1,85 +1,5 @@
 <template>
-  <dl class="bubble-rows">
-    <template v-for="row in rows" :key="row.id">
-      <dt :class="{ above: row.wide }">{{ row.label }}</dt>
-      <dd :class="{ wide: row.wide }">
-        <PickMenu
-          v-if="row.kind === 'pick'"
-          :model-value="row.value ?? null"
-          :options="row.options"
-          :placeholder="row.none"
-          :aria-label="row.label"
-          @update:model-value="row.set"
-        />
-        <input
-          v-else-if="row.kind === 'text'"
-          class="text-value"
-          type="text"
-          :value="row.value"
-          :placeholder="row.none"
-          :aria-label="row.label"
-          @input="row.set($event.target.value)"
-        />
-        <EmojiText
-          v-else-if="row.kind === 'said'"
-          :model-value="row.value"
-          :placeholder="row.none"
-          :label="row.label"
-          @update:model-value="row.set"
-        />
-        <div v-else-if="row.kind === 'number'" class="number">
-          <input
-            class="text-value"
-            type="number"
-            step="any"
-            min="0"
-            :value="row.value"
-            :placeholder="row.none"
-            :aria-label="row.label"
-            @input="row.set(readNumber($event.target.value))"
-          />
-          <span v-if="row.unit && row.value !== undefined">{{ row.unit }}</span>
-        </div>
-        <ColorPick
-          v-else-if="row.kind === 'color'"
-          :model-value="row.value"
-          fallback="#6a4c7d"
-          :none="t('stepSettings.automatic')"
-          :label="row.label"
-          @update:model-value="row.set"
-        />
-        <AssetPick
-          v-else-if="row.kind === 'file'"
-          :model-value="row.value"
-          :kinds="[row.accept || 'image']"
-          :none="t('stepSettings.none')"
-          :contact-id="row.contact"
-          @update:model-value="row.set"
-        />
-        <SpokenLines
-          v-else-if="row.kind === 'lines'"
-          :model-value="row.value"
-          :who="row.who"
-          :people="row.people"
-          :turns="row.turns"
-          :add-label="row.add"
-          @update:model-value="row.set"
-        />
-        <ConditionSentences
-          v-else-if="row.kind === 'condition'"
-          :model-value="row.value || null"
-          :none="t('chapterMap.always')"
-          @update:model-value="row.set"
-        />
-        <EffectSentences
-          v-else-if="row.kind === 'effects'"
-          :model-value="row.value || null"
-          @update:model-value="row.set"
-        />
-        <component :is="row.form" v-else-if="row.kind === 'form'" :entry="subject.entry" />
-      </dd>
-    </template>
-  </dl>
+  <SettingRows :rows="rows" />
   <p v-if="warning" class="note bad">{{ warning }}</p>
 </template>
 
@@ -100,15 +20,10 @@ import { computed } from 'vue'
 import { VFX_KINDS } from '@/engine/effects/vfxKinds'
 import { hasAnyCondition } from '@/project/conditions'
 import { channelOf } from '@/project/chapterFlow'
-import AssetPick from '@/editor/components/AssetPick.vue'
-import ColorPick from '@/editor/components/ColorPick.vue'
-import ConditionSentences from '@/editor/components/ConditionSentences.vue'
-import EffectSentences from '@/editor/components/EffectSentences.vue'
-import EmojiText from '@/editor/components/EmojiText.vue'
-import PickMenu from '@/editor/components/PickMenu.vue'
-import SpokenLines from '@/editor/components/SpokenLines.vue'
+import SettingRows from '@/editor/components/SettingRows.vue'
 import { useAppName } from '@/editor/composables/useAppName'
 import { STEP_FORMS } from '@/editor/utils/entryTypes'
+import { settingLine } from '@/editor/utils/settingLine'
 import { channelValue, parseChannel, useFlowText } from '@/editor/composables/useFlowText'
 
 const props = defineProps({ subject: { type: Object, required: true } })
@@ -117,21 +32,9 @@ const text = useFlowText()
 const { t, story } = text
 const appName = useAppName()
 
-const readNumber = (raw) => (raw === '' ? undefined : Number(raw))
 const label = (id) => t(`stepSettings.${id}`)
 
-// ---- kinds of line. `key` is where the value lives in `target`.
-function line(kind, id, target, key, more = {}) {
-  return {
-    kind,
-    id,
-    label: label(id),
-    value: target[key],
-    set: (value) => (target[key] = value),
-    none: t('stepSettings.none'),
-    ...more,
-  }
-}
+const line = settingLine({ label, none: t('stepSettings.none') })
 const choices = (values, key) => values.map((value) => ({ value, label: t(`${key}.${value}`) }))
 
 // Written in seconds, stored in milliseconds.
@@ -276,7 +179,7 @@ const STEPS = {
     person('from', e, 'contact'),
     line('file', 'image', e, 'media', { contact: e.contact }),
     line('text', 'emoji', e, 'emoji', { none: '✨' }),
-    line('color', 'background', e, 'bg'),
+    line('color', 'background', e, 'bg', { none: t('stepSettings.automatic') }),
     line('said', 'caption', e, 'caption'),
   ],
   reel: (e) => [
@@ -395,7 +298,7 @@ const rows = computed(() => {
     // A step brought by another app has its own form.
     step: () => [
       ...(STEPS[entry.type]?.(entry) || [
-        { kind: 'form', id: 'form', label: '', form: STEP_FORMS[entry.type], wide: true },
+        { kind: 'form', id: 'form', form: STEP_FORMS[entry.type], props: { entry } },
       ]),
       condition(entry),
     ],
@@ -459,33 +362,3 @@ const warning = computed(() => {
     : ''
 })
 </script>
-
-<style scoped>
-/* Long contents take the whole width, under their name. */
-.above,
-.wide {
-  grid-column: 1 / -1;
-}
-
-.above {
-  padding-bottom: 0;
-}
-
-.number {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.number .text-value {
-  flex: 1;
-}
-
-.number:has(span) .text-value {
-  flex: 0 1 90px;
-}
-
-.number span {
-  color: var(--color-text-muted);
-}
-</style>

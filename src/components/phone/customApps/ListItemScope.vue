@@ -15,7 +15,11 @@ import BlockList from './BlockList.vue'
 const props = defineProps({
   item: { type: Object, required: true },
   blocks: { type: Array, default: () => [] },
+  // In the editor, the model is written on the first item: the others only
+  // show what it gives.
+  ghost: { type: Boolean, default: false },
 })
+if (props.ghost) provide('blockEditor', null)
 
 // `props.item` is a NEW object each time the list recomputes, while injectors
 // keep the one they got at mount: mirror it into a single reactive object, or

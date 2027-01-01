@@ -2,7 +2,7 @@
   <div class="lookup-block">
     <input v-model="query" class="lookup-input" type="text" :placeholder="placeholder" />
 
-    <div v-if="!query.trim()" class="lookup-empty">{{ t('customApps.lookup.prompt') }}</div>
+    <div v-if="!editor && !query.trim()" class="lookup-empty">{{ t('customApps.lookup.prompt') }}</div>
     <div v-else-if="!visibleResults.length" class="lookup-empty">
       {{ t('customApps.lookup.noResults') }}
     </div>
@@ -36,7 +36,7 @@
 // match per word, not a real search index. Empty query shows nothing at
 // all, not every unlocked result — "search", not "browse a list that
 // happens to have a filter box", per the roadmap's own framing.
-import { computed, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useStoryStore } from '@/engine/stores/story'
 import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
@@ -77,7 +77,9 @@ function haystack(result) {
     .toLowerCase()
 }
 
+const editor = inject('blockEditor', null)
 const visibleResults = computed(() => {
+  if (editor) return props.block.results || []
   const q = query.value.trim().toLowerCase()
   if (!q) return []
   const words = q.split(/\s+/).filter(Boolean)

@@ -36,12 +36,12 @@
 
 <script setup>
 // Small reusable color swatch + popup picker — same pattern ContactForm.vue
-// hand-rolls for a contact's color, extracted here since BlockPropertiesForm
+// hand-rolls for a contact's color, extracted here since the app builder
 // needs it for several block types (header/avatar/badge/button/row/card/
 // layout). `clearable` is only meaningful where an unset value has its own
 // distinct built-in look (e.g. card's translucent default, layout's no
 // background at all) rather than every other user just falling back to the
-// same fixed brand color — see BlockPropertiesForm.vue's card/layout usage.
+// same fixed brand color — see useBlockRows.js's card/layout usage.
 import { ref, watch } from 'vue'
 import { useEditorI18n } from '@/editor/i18n'
 

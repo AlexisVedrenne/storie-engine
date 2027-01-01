@@ -6,19 +6,14 @@
       color: block.textColor || undefined,
       borderRadius: `${block.radius ?? 999}px`,
     }"
-    >{{ label }}</span
+    ><BlockText :target="block" field="label" /></span
   >
 </template>
 
 <script setup>
-import { computed, inject } from 'vue'
-import { useStoryStore } from '@/engine/stores/story'
-import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
+import BlockText from './BlockText.vue'
 
-const props = defineProps({ block: { type: Object, required: true } })
-const story = useStoryStore()
-const listItem = inject('customAppListItem', null)
-const label = computed(() => resolveDynamicText(props.block.label, story, listItem) || '')
+defineProps({ block: { type: Object, required: true } })
 </script>
 
 <style scoped>

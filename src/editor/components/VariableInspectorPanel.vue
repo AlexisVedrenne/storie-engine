@@ -27,7 +27,7 @@
 // screen, shows the CURRENT value of every flag/entity field that screen's
 // own blocks actually reference (see collectScreenVariables.js), so an
 // invisible display condition or action guard isn't a total black box.
-// Reads `phone.editorActiveScreen` (set by CustomAppEditor.vue whenever its
+// Reads `phone.editorActiveScreen` (set by AppBuilder.vue whenever its
 // own screen selection changes — see that field's own comment in phone.js
 // for why it isn't the LIVE preview's own current screen instead) and
 // `story`'s actual live state directly, so values update in real time as
@@ -68,7 +68,8 @@ function resolvedEntityId(schemaId, entityId) {
 }
 
 function labelFor(v) {
-  if (v.kind === 'flag' || v.kind === 'collection') return v.key
+  if (v.kind === 'flag') return story.gameConfig.flags?.[v.key]?.label || v.key
+  if (v.kind === 'collection') return v.key
   return `${schemaLabel(v.schemaId)} · ${fieldLabel(v.schemaId, v.fieldKey)}`
 }
 
@@ -149,7 +150,6 @@ function valueFor(v) {
 .inspector-name {
   font-size: var(--text-xs);
   color: var(--color-text-muted);
-  font-family: var(--font-mono);
   overflow-wrap: break-word;
 }
 

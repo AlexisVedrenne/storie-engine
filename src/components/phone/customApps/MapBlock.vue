@@ -3,16 +3,13 @@
     ref="viewportRef"
     class="map-viewport"
     :style="{ height: `${block.height || 280}px` }"
-    :class="{ dragging, picking: phone.mapPoiPicker }"
+    :class="{ dragging }"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="onPointerUp"
     @wheel="onWheel"
   >
-    <div v-if="phone.mapPoiPicker" class="map-pick-hint">
-      {{ t('customApps.map.pickHint') }}
-    </div>
     <div
       class="map-canvas"
       :style="{ transform: `translate(${panX}px, ${panY}px) scale(${zoom})` }"
@@ -25,7 +22,8 @@
         draggable="false"
         @load="onImageLoad"
       />
-      <button
+      <component
+        :is="editor ? 'div' : 'button'"
         v-for="(poi, i) in block.pois || []"
         :key="i"
         type="button"
@@ -36,6 +34,7 @@
           top: `${poiPosition(poi).y}%`,
           background: poi.content?.length ? undefined : poi.color || undefined,
         }"
+        @pointerdown="onPoiPointerDown(poi, $event)"
         @click="onPoiClick(poi, $event)"
       >
         <template v-if="poi.content?.length">
@@ -59,7 +58,7 @@
             >{{ resolveDynamicText(poi.label, story) }}</span
           >
         </template>
-      </button>
+      </component>
     </div>
     <div v-if="!block.src" class="map-empty">{{ t('customApps.map.empty') }}</div>
     <div v-if="block.src" class="map-zoom-controls">
@@ -100,10 +99,9 @@
 // far a transform visually moved things in between — `justDragged` (set
 // once total pointer movement crosses a small threshold) suppresses a POI's
 // action when the tap was actually the END of a pan gesture.
-import { ref, watch } from 'vue'
+import { inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useStoryStore } from '@/engine/stores/story'
-import { usePhoneStore } from '@/engine/stores/phone'
 import { resolveAssetUrl } from '@/engine/assets'
 import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
 import { useBlockAction } from '@/engine/customApps/useBlockAction'
@@ -114,9 +112,8 @@ import { isNestedControlClick } from '@/engine/customApps/nestedClick'
 import BlockList from './BlockList.vue'
 
 const props = defineProps({ block: { type: Object, required: true } })
-const block = props.block
 const story = useStoryStore()
-const phone = usePhoneStore()
+const editor = inject('blockEditor', null)
 const { t } = useI18n()
 const { runAction } = useBlockAction()
 
@@ -187,7 +184,7 @@ function onImageLoad() {
 // never visibly apply until the whole preview remounts (same class of bug
 // as the Apps-tab stale-preview fixes elsewhere in this file's history).
 watch(
-  () => block.initialZoom,
+  () => props.block.initialZoom,
   (v) => {
     zoom.value = clamp((v ?? 100) / 100, MIN_ZOOM, MAX_ZOOM)
     panX.value = 0
@@ -250,14 +247,14 @@ function zoomStep(direction) {
 }
 
 function onWheel(e) {
-  if (!block.src) return
+  if (!props.block.src) return
   e.preventDefault()
   const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1
   zoomAt(zoom.value * factor, viewportPoint(e.clientX, e.clientY))
 }
 
 function onPointerDown(e) {
-  // Same class of bug as BlockBuilder.vue's palette-drag fix: an interactive
+  // Same class of bug as AppBuilder.vue's palette-drag fix: an interactive
   // child (the zoom buttons) sitting inside a container that runs its own
   // pointer-gesture machinery needs to be excluded up front, or the
   // container's pan/pinch state machine (pointer capture, dragStart) steps
@@ -312,20 +309,8 @@ function onPointerUp(e) {
   }
 
   dragging.value = false
-  const wasDrag = dragDistance > 6
-  justDragged = wasDrag
+  justDragged = dragDistance > 6
   dragStart = null
-
-  // "Click the map instead of typing x/y" — done from the SAME pointerup
-  // pan/zoom already trusts, not a native `click` listener: a `click` event
-  // races against `setPointerCapture()` (called on pointerdown above for
-  // every non-zoom-button press, to drive panning) in ways that turned out
-  // unreliable in practice. `document.elementFromPoint` (real hit-testing at
-  // the release coordinates) replaces `e.target` for the poi/zoom-button
-  // exclusion check for the same reason — under an active pointer capture,
-  // a pointer event's own `target` is retargeted to the capturing element,
-  // so it can no longer tell what was actually under the finger/cursor.
-  if (phone.mapPoiPicker && !wasDrag) placePoiAt(e.clientX, e.clientY)
 }
 function onPoiClick(poi, event) {
   if (justDragged) {
@@ -335,21 +320,44 @@ function onPoiClick(poi, event) {
   if (!isNestedControlClick(event)) runAction(poi.action)
 }
 
-// BlockPropertiesForm.vue arms `phone.mapPoiPicker` with the exact poi being
-// positioned; see onPointerUp above for why this reads coordinates directly
-// instead of a click event. Inverts the SAME translate(pan) scale(zoom)
-// transform the canvas itself uses, so it lands correctly at any pan/zoom
-// level.
-function placePoiAt(clientX, clientY) {
-  const hit = document.elementFromPoint(clientX, clientY)
-  if (hit?.closest('.map-poi') || hit?.closest('.map-zoom-btn')) return
-  if (!imgSize.value.w || !imgSize.value.h) return
-  const vp = viewportPoint(clientX, clientY)
-  const canvasX = (vp.x - panX.value) / zoom.value
-  const canvasY = (vp.y - panY.value) / zoom.value
-  phone.mapPoiPicker.x = clamp(Math.round((canvasX / imgSize.value.w) * 1000) / 10, 0, 100)
-  phone.mapPoiPicker.y = clamp(Math.round((canvasY / imgSize.value.h) * 1000) / 10, 0, 100)
-  phone.mapPoiPicker = null
+// A place just added comes into view.
+watch(
+  () => props.block.pois?.length,
+  (now, before) => {
+    if (!editor || now !== before + 1) return
+    const { x, y } = poiPosition(props.block.pois[now - 1])
+    panX.value = viewportRef.value.clientWidth / 2 - (x / 100) * imgSize.value.w * zoom.value
+    panY.value = viewportRef.value.clientHeight / 2 - (y / 100) * imgSize.value.h * zoom.value
+    clampPan()
+  },
+)
+
+// While the app is being built, a place is moved by dragging it. Inverts the
+// same translate(pan) scale(zoom) the canvas uses, so it follows the pointer
+// at any zoom.
+function onPoiPointerDown(poi, e) {
+  if (!editor || poi.link || e.target.closest('textarea, .grip')) return
+  e.stopPropagation()
+  const start = { x: e.clientX, y: e.clientY }
+  let moved = false
+  const onMove = (ev) => {
+    if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4) return
+    if (!moved) editor.checkpoint()
+    moved = true
+    const { w, h } = imgSize.value
+    if (!w || !h) return
+    const at = viewportPoint(ev.clientX, ev.clientY)
+    const percent = (px, pan, size) =>
+      clamp(Math.round(((px - pan) / zoom.value / size) * 1000) / 10, 0, 100)
+    poi.x = percent(at.x, panX.value, w)
+    poi.y = percent(at.y, panY.value, h)
+  }
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
 }
 </script>
 
@@ -366,26 +374,6 @@ function placePoiAt(clientX, clientY) {
 
 .map-viewport.dragging {
   cursor: grabbing;
-}
-
-.map-viewport.picking {
-  cursor: crosshair;
-}
-
-.map-pick-hint {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  background: rgba(0, 0, 0, 0.75);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 5px 12px;
-  border-radius: 999px;
-  pointer-events: none;
-  white-space: nowrap;
 }
 
 .map-canvas {

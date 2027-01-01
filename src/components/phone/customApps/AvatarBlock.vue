@@ -18,7 +18,9 @@
       :image="src"
       :size="size"
     />
-    <span v-if="label" class="avatar-label">{{ label }}</span>
+    <span v-if="editor || label" class="avatar-label">
+      <BlockText :target="block" field="label" />
+    </span>
   </div>
 </template>
 
@@ -26,14 +28,16 @@
 import { computed, inject } from 'vue'
 import { useStoryStore } from '@/engine/stores/story'
 import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
+import BlockText from './BlockText.vue'
 import AppAvatar from '@/components/phone/AppAvatar.vue'
 
 const props = defineProps({ block: { type: Object, required: true } })
 const story = useStoryStore()
+const editor = inject('blockEditor', null)
 const listItem = inject('customAppListItem', null)
 const label = computed(() => resolveDynamicText(props.block.label, story, listItem))
 // `useItemAvatar` (only meaningful inside a list's per-item template, see
-// BlockPropertiesForm.vue's toggle) swaps in the current contact's own
+// useBlockRows.js's toggle) swaps in the current contact's own
 // photo — a boolean toggle rather than a `{item:...}` text token since
 // AssetField (the image picker widget) has no free-text field to type one
 // into. Falls back to the block's own static `src` otherwise.

@@ -1,5 +1,6 @@
 <template>
-  <button
+  <component
+    :is="editor ? 'div' : 'button'"
     type="button"
     class="button-block"
     :class="[`size-${block.size || 'normal'}`, { flat: block.flat }]"
@@ -11,8 +12,8 @@
     @click="onClick"
   >
     <q-icon v-if="block.icon" :name="block.icon" size="18px" />
-    {{ label }}
-  </button>
+    <BlockText :target="block" field="label" />
+  </component>
 </template>
 
 <script setup>
@@ -22,16 +23,15 @@
 // useBlockAction.js (shared with a `lookup` result's own action, authored
 // via the same BlockActionEditor.vue) — see that file for what each kind
 // does.
-import { computed, inject } from 'vue'
-import { useStoryStore } from '@/engine/stores/story'
-import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
+import { inject } from 'vue'
+import BlockText from './BlockText.vue'
 import { useBlockAction } from '@/engine/customApps/useBlockAction'
 
 const props = defineProps({ block: { type: Object, required: true } })
-const story = useStoryStore()
+// A text cannot be written inside a <button>.
+const editor = inject('blockEditor', null)
 const listItem = inject('customAppListItem', null)
 const { runAction } = useBlockAction()
-const label = computed(() => resolveDynamicText(props.block.label, story, listItem) || '')
 
 function onClick() {
   runAction(props.block.action, listItem)

@@ -598,7 +598,7 @@ const ENTITY_MODES = computed(() => [
   { label: t('effectsBuilder.modeCollectionIncrement'), value: 'collectionIncrement' },
 ])
 // `collection`-typed schema fields only (user request) — same
-// filter-by-field-type precedent as BlockPropertiesForm.vue's own
+// filter-by-field-type precedent as useBlockRows.js's own
 // scheduleFieldOptions, just a different target type.
 function collectionFieldOptions(schemaId) {
   return schemaFields(schemaId)

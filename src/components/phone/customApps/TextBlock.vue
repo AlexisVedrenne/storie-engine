@@ -8,7 +8,7 @@
       textAlign: block.align || undefined,
     }"
   >
-    {{ content }}
+    <BlockText :target="block" field="content" />
   </p>
 </template>
 
@@ -16,14 +16,9 @@
 // `color`/`size` are optional overrides on top of the title/body style
 // preset — unset (the common case), the preset's own font-size/opacity
 // below applies untouched.
-import { computed, inject } from 'vue'
-import { useStoryStore } from '@/engine/stores/story'
-import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
+import BlockText from './BlockText.vue'
 
-const props = defineProps({ block: { type: Object, required: true } })
-const story = useStoryStore()
-const listItem = inject('customAppListItem', null)
-const content = computed(() => resolveDynamicText(props.block.content, story, listItem) || '')
+defineProps({ block: { type: Object, required: true } })
 </script>
 
 <style scoped>

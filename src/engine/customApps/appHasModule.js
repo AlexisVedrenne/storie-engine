@@ -43,7 +43,7 @@ export function findScreenWithBlockType(app, type) {
 // recursion shape as blocksContainType above, collecting instead of just
 // testing) — used for `sheet` blocks: CustomAppRenderer.vue passes just the
 // current screen's own `blocks` (a sheet only opens on the screen it's
-// authored on), CustomAppEditor.vue passes every screen's blocks flattened
+// authored on), AppBuilder.vue passes every screen's blocks flattened
 // together to build the app-wide picker a button's `openSheet` action uses.
 export function collectBlocksOfType(blocks, type) {
   const out = []

@@ -70,8 +70,8 @@ function addChapterStrings(timeline, set) {
   }
 }
 
-// Every text field a custom-app block's BlockPropertiesForm.vue offers a
-// VariablePickerBtn on (see resolveDynamicText.js) — recurses through
+// Every text field a custom-app block's useBlockRows.js offers a
+// useAppValues.js on (see resolveDynamicText.js) — recurses through
 // block.blocks/block.template, same shape as appHasModule.js's
 // blocksContainType/collectAssetRefs in src-electron/ipc/customApps.js.
 // `conversations` has no static text field of its own to extract (its

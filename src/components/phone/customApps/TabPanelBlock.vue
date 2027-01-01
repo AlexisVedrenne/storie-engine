@@ -1,16 +1,17 @@
 <template>
   <div class="tab-panel-block">
     <div class="tab-panel-bar">
-      <button
-        v-for="(tab, i) in resolvedTabs"
+      <component
+        :is="editor ? 'div' : 'button'"
+        v-for="(tab, i) in block.tabs || []"
         :key="i"
         type="button"
         class="tab-panel-btn"
         :class="{ active: i === activeIndex }"
         @click="activeIndex = i"
       >
-        {{ tab.label }}
-      </button>
+        <BlockText :target="tab" field="label" />
+      </component>
     </div>
     <BlockList :blocks="(block.tabs || [])[activeIndex]?.blocks || []" />
   </div>
@@ -25,23 +26,15 @@
 // every time this block remounts (switching screens, reopening the app...),
 // which is the expected behavior for a UI affordance, not a save-worthy
 // choice.
-import { ref, computed, inject } from 'vue'
-import { useStoryStore } from '@/engine/stores/story'
-import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
+import { ref, inject } from 'vue'
 import BlockList from './BlockList.vue'
+import BlockText from './BlockText.vue'
 
-const props = defineProps({ block: { type: Object, required: true } })
-const story = useStoryStore()
-const listItem = inject('customAppListItem', null)
+defineProps({ block: { type: Object, required: true } })
+const editor = inject('blockEditor', null)
 
 const activeIndex = ref(0)
 
-const resolvedTabs = computed(() =>
-  (props.block.tabs || []).map((tab) => ({
-    ...tab,
-    label: resolveDynamicText(tab.label, story, listItem) || '',
-  })),
-)
 </script>
 
 <style scoped>
@@ -60,6 +53,7 @@ const resolvedTabs = computed(() =>
 }
 
 .tab-panel-btn {
+  text-align: center;
   flex: 1;
   background: none;
   border: none;

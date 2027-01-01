@@ -340,7 +340,7 @@ slot row originally had no `flex-wrap`, so on a narrow column its two fixed-widt
 `overflow-x: hidden` instead of reflowing — fixed by wrapping the row (`.schedule-slot`) and letting
 the place field shrink (`flex: 1 1 140px; min-width: 0`).
 
-**Per-app theme** (`customApp.theme`, edited in CustomAppEditor.vue's "Thème" panel): a small fixed
+**Per-app theme** (`customApp.theme`, edited in AppBuilder.vue's "Thème" panel): a small fixed
 set of design tokens — a 5-role palette (background/surface/text/accent/danger), a font stack
 (sans/serif/mono/rounded — real installed-font families, not live Google Fonts, since a packaged
 export has no guaranteed internet access, see [Vendoring](#vendoring-why-no-internet-access-is-needed)),
@@ -416,7 +416,7 @@ than supporting stacked modals); switching screens always resets it, since a she
 only guaranteed unique within the screen it's authored on. `collectBlocksOfType()`
 (`appHasModule.js`, generalizing the existing `blocksContainType` boolean check into a real
 collector) finds every `sheet` in the CURRENT screen's own blocks for `CustomAppRenderer.vue`'s own
-lookup, and every `sheet` across ALL screens (flattened) for `CustomAppEditor.vue`'s app-wide picker
+lookup, and every `sheet` across ALL screens (flattened) for `AppBuilder.vue`'s app-wide picker
 that a button's `openSheet` action uses to pick a target without typing an id by hand.
 
 `CustomAppRenderer.vue`'s `.app-screen` root was split into a non-scrolling outer element (still
@@ -436,7 +436,7 @@ ancestor, which is still `.app-screen-scroll`.
 need for it yet): a NEW button action kind, `openApp`, calls `phone.openApp(action.appId,
 { screenId: action.screenId })` directly — already fully generic across native AND custom apps (see
 `phone.js`), nothing custom-app-specific needed. The target picker
-(`BlockPropertiesForm.vue`'s `appOptions`) lists `story.mergedAppRegistry` (the exact same merged
+(`BlockActionEditor.vue`'s `appOptions`) lists `story.mergedAppRegistry` (the exact same merged
 native+custom list `HomeScreen.vue`'s own icons come from, and `GameForm.vue`'s Applications panel
 already reads for its own ordering UI) — resolving a native app's player-facing `labelKey` through
 the RUNTIME `vue-i18n` instance (`useI18n()`, aliased `storyT`), not `useEditorI18n()`'s editor-chrome
@@ -520,10 +520,10 @@ before building.
   different shape entirely) — out of scope for a first cut. Reads `phone.editorActiveScreen`, a new
   small piece of state on the SAME "phone store as the editor↔preview channel" precedent
   `editorSelectedBlock`/`hoveredEditorBlock` already are — the BUILDER's own screen selection
-  (`CustomAppEditor.vue`'s `currentScreen`), not whichever screen the live phone preview happens to
+  (`AppBuilder.vue`'s `currentScreen`), not whichever screen the live phone preview happens to
   be showing (that's local `ref` state inside `CustomAppRenderer.vue`, unreachable from
   `EditorPage.vue`, an ANCESTOR of it — provide/inject only flows downward).
-- **Test as player** (`generateTestData.js`, a button in `CustomAppEditor.vue`'s screen toolbar):
+- **Test as player** (`generateTestData.js`, a button in `AppBuilder.vue`'s screen toolbar):
   reuses `collectScreenVariables()`'s own output (filtered to `entity`/`collection` kinds) to know
   which schemas/collections the app touches, then fabricates 3 entity instances / 5 collection
   entries per one referenced, merged directly into the live `story.entities`/`story.flagCollections`

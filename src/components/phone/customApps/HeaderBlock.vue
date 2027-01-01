@@ -4,8 +4,10 @@
       :title="title"
       :icon="block.icon || 'apps'"
       :color="block.color || 'var(--app-primary)'"
-      @back="phone.goHome()"
-    />
+      @back="editor || phone.goHome()"
+    >
+      <template #title><BlockText :target="block" field="title" /></template>
+    </AppTitleBar>
   </div>
 </template>
 
@@ -15,8 +17,10 @@ import { usePhoneStore } from '@/engine/stores/phone'
 import { useStoryStore } from '@/engine/stores/story'
 import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
 import AppTitleBar from '@/components/phone/AppTitleBar.vue'
+import BlockText from './BlockText.vue'
 
 const props = defineProps({ block: { type: Object, required: true } })
+const editor = inject('blockEditor', null)
 const phone = usePhoneStore()
 const story = useStoryStore()
 const listItem = inject('customAppListItem', null)

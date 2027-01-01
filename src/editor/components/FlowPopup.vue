@@ -9,6 +9,8 @@
     :self="popup.subject ? 'center left' : 'top left'"
     :offset="popup.subject ? [12, 0] : [0, 4]"
     :max-height="popup.subject ? '80vh' : '420px'"
+    :persistent="!!popup.keepFocus"
+    :no-focus="!!popup.keepFocus"
     no-parent-event
     no-refocus
     @hide="onHide(popup.key)"
@@ -20,10 +22,12 @@
           <q-tooltip>{{ t('common.close') }}</q-tooltip>
         </q-btn>
       </div>
-      <StepSettings
-        :subject="popup.subject"
-        @requires="(requires) => emit('requires', popup.subject, requires)"
-      />
+      <slot name="settings" :subject="popup.subject">
+        <StepSettings
+          :subject="popup.subject"
+          @requires="(requires) => emit('requires', popup.subject, requires)"
+        />
+      </slot>
     </div>
 
     <template v-else>
@@ -32,8 +36,8 @@
           v-model="search"
           v-autofocus
           type="text"
-          :placeholder="t('chapterFlow.searchStep')"
-          :aria-label="t('chapterFlow.searchStep')"
+          :placeholder="popup.searchable"
+          :aria-label="popup.searchable"
           @keydown.enter.prevent="search.trim() && run(shown.find((o) => !o.section))"
         />
       </div>
@@ -44,7 +48,10 @@
             <q-item-section avatar class="item-icon"
               ><q-icon :name="item.icon" size="18px"
             /></q-item-section>
-            <q-item-section>{{ item.label }}</q-item-section>
+            <q-item-section>
+              <q-item-label>{{ item.label }}</q-item-label>
+              <q-item-label v-if="item.hint" caption>{{ item.hint }}</q-item-label>
+            </q-item-section>
           </q-item>
         </template>
       </q-list>
@@ -99,7 +106,9 @@ function onHide(key) {
 const shown = computed(() => {
   const items = popup.value?.items || []
   const q = search.value.trim().toLowerCase()
-  return q ? items.filter((o) => !o.section && o.label.toLowerCase().includes(q)) : items
+  return q
+    ? items.filter((o) => !o.section && `${o.label} ${o.hint || ''}`.toLowerCase().includes(q))
+    : items
 })
 
 // Closed first: what the action does may remove the button it hangs from.
@@ -132,9 +141,16 @@ watch(
 
 defineExpose({
   openMenu: (el, items) => open({ el, items: items.filter(Boolean) }),
-  openSteps: (el, pick) => open({ el, pick, items: text.stepOptions.value, searchable: true }),
+  // A long list to choose from: `searchable` is what its search field says.
+  openChoices: (el, items, searchable, pick) => open({ el, pick, items, searchable }),
+  openSteps: (el, pick) =>
+    open({ el, pick, items: text.stepOptions.value, searchable: t('chapterFlow.searchStep') }),
   // `find`: gives the element to hang from, as long as it exists.
-  openSettings: (find, title, subject) => open({ el: find(), find, title, subject }),
+  // `keepFocus`: for settings next to a text being written. Then only `close`
+  // or its own button closes them.
+  openSettings: (find, title, subject, keepFocus = false) =>
+    open({ el: find(), find, title, subject, keepFocus }),
+  isOpen: computed(() => !!popup.value),
   close: () => {
     popup.value = null
   },

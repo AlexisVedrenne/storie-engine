@@ -1,5 +1,5 @@
 // Fixed catalog of visual blocks an author composes a custom app's screen
-// from (see BlockBuilder.vue for authoring, BlockList.vue for the runtime
+// from (see AppBuilder.vue for authoring, BlockList.vue for the runtime
 // interpreter that reads the same `type` values) — same "small bounded
 // vocabulary, not a free canvas" precedent as stepKinds.js for interactions.
 // `icon` here is only the palette's own Material icon (authoring UI), not a

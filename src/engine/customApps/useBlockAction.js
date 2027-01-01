@@ -18,6 +18,8 @@ export function useBlockAction() {
   const openSheet = inject('customAppOpenSheet', () => {})
   const closeSheet = inject('customAppCloseSheet', () => {})
   const requestInput = inject('customAppRequestInput', () => {})
+  // While an app is being built, touching it edits it.
+  const editing = !!inject('blockEditor', null)
 
   // `action.requires` gates ALL kinds — same checkConditions() a block's own
   // display condition already uses, just checked at CLICK time instead of
@@ -33,7 +35,7 @@ export function useBlockAction() {
   // immediately) before a sequence's NEXT step runs. Callers that don't
   // care when it finishes (a plain button click) just don't await it.
   async function runAction(action, listItem = null) {
-    if (!action) return
+    if (!action || editing) return
     if (action.requires && !story.checkConditions(action.requires)) {
       if (action.onFailToast) {
         story.triggerActionToast(resolveDynamicText(action.onFailToast, story, listItem))

@@ -295,6 +295,24 @@
             </div>
           </transition>
 
+          <!-- v-show while the app is tried: what was open stays open. -->
+          <transition name="pane-fade">
+            <div
+              v-if="viewMode === 'apps' && selectedCustomApp"
+              v-show="!focusPreview"
+              class="people-fullscreen phone-page"
+            >
+              <AppBuilder
+                :key="selectedCustomApp.id"
+                v-model:place="appPlace"
+                :app="selectedCustomApp"
+                @try="tryApp"
+                @checkpoint="resyncUndoHistory"
+                @undo="undo"
+              />
+            </div>
+          </transition>
+
           <transition name="pane-fade">
             <div v-if="viewMode === 'seed' && !focusPreview" class="people-fullscreen phone-page">
               <PhoneSeed
@@ -324,6 +342,7 @@
               {{ t('editorPage.previewExitHint') }}
             </button>
             <div id="phone-slot-focus" class="phone-slot"></div>
+            <VariableInspectorPanel v-if="viewMode === 'apps' && selectedCustomApp" />
           </div>
 
           <!-- Single splitter tree shared by all view modes — only the
@@ -418,18 +437,7 @@
                       </div>
                     </q-tab-panel>
 
-                    <q-tab-panel name="apps">
-                      <CustomAppEditor
-                        v-if="selectedCustomApp"
-                        :def="selectedCustomApp"
-                        :test-mode-on="testModeOn"
-                        @toggle-test-mode="toggleTestMode"
-                      />
-                      <div v-else class="empty-state">
-                        <q-icon name="widgets" size="40px" />
-                        {{ t('editorPage.appsEmptyState') }}
-                      </div>
-                    </q-tab-panel>
+                    <q-tab-panel name="apps" />
 
                     <q-tab-panel name="data">
                       <FlagsPanel v-if="dataSubTab === 'flags'" :game="story.project.gameConfig" />
@@ -467,7 +475,6 @@
                 <template #after>
                   <div class="pane preview-pane">
                     <div id="phone-slot-docked" class="phone-slot"></div>
-                    <VariableInspectorPanel v-if="viewMode === 'apps'" />
                   </div>
                 </template>
               </q-splitter>
@@ -580,7 +587,7 @@ import EventList from '@/editor/components/EventList.vue'
 import EventForm from '@/editor/components/EventForm.vue'
 import InteractionDefList from '@/editor/components/InteractionDefList.vue'
 import InteractionDefForm from '@/editor/components/InteractionDefForm.vue'
-import CustomAppEditor from '@/editor/components/CustomAppEditor.vue'
+import AppBuilder from '@/editor/components/AppBuilder.vue'
 import VariableInspectorPanel from '@/editor/components/VariableInspectorPanel.vue'
 import { generateTestData } from '@/editor/utils/generateTestData'
 import EntitySchemaList from '@/editor/components/EntitySchemaList.vue'
@@ -757,6 +764,8 @@ const selectedAssetFolder = ref('')
 const selectedLocale = ref('')
 const selectedBucket = ref('common')
 const selectedSeedBucket = ref('messages')
+// The screen and the window open in the app being built (see AppBuilder.vue).
+const appPlace = ref({ screen: '', sheet: '' })
 // The conversation open in it ('' : the first one).
 const selectedSeedTalk = ref('')
 function showSeed(bucket, talk) {
@@ -911,6 +920,7 @@ function navigateToResource(descriptor, hint) {
       if (idx == null || idx < 0) return false
       viewMode.value = 'apps'
       selectedCustomAppIndex.value = idx
+      if (hint?.appPlace) appPlace.value = hint.appPlace
       return true
     }
     case 'i18n':
@@ -935,7 +945,7 @@ function currentNavHint() {
   if (peopleActive.value) {
     return { contactIndex: selectedContactIndex.value, threadIndex: selectedThreadIndex.value }
   }
-  if (viewMode.value === 'apps') return { viewMode: 'apps' }
+  if (viewMode.value === 'apps') return { viewMode: 'apps', appPlace: appPlace.value }
   if (viewMode.value === 'seed') return { seedTalk: selectedSeedTalk.value }
   if (viewMode.value === 'game') return { viewMode: 'game', part: dataSubTab.value }
   if (viewMode.value === 'reactions' && reactionsSubTab.value === 'events') {
@@ -1108,6 +1118,7 @@ const PLACE_REFS = {
   selectedBucket,
   selectedSeedBucket,
   selectedSeedTalk,
+  appPlace,
 }
 function capturePlace() {
   return Object.fromEntries(Object.entries(PLACE_REFS).map(([key, r]) => [key, r.value]))
@@ -1510,23 +1521,27 @@ function previewFrom(chapterId) {
 // just calls previewCustomApp() again — the exact same clean reset
 // "Relancer l'aperçu" already does — rather than tracking/undoing exactly
 // what was injected.
-const testModeOn = ref(false)
-function toggleTestMode() {
-  if (!selectedCustomApp.value) return
-  testModeOn.value = !testModeOn.value
-  previewCustomApp(selectedCustomApp.value.id)
-  if (testModeOn.value) {
+// `sample`: with made-up records and lists, for an app whose story has not
+// filled them yet.
+async function tryApp(screenId, sample) {
+  const app = selectedCustomApp.value
+  // Closed first: open already, it would stay on the screen it is on.
+  phone.goHome()
+  await nextTick()
+  previewCustomApp(app.id, { screenId, reboot: false })
+  if (sample) {
     const { entities, flagCollections } = generateTestData(
-      selectedCustomApp.value,
+      app,
       story.project?.gameConfig,
       story.project?.contacts,
     )
     Object.assign(story.entities, entities)
     Object.assign(story.flagCollections, flagCollections)
   }
+  focusPreview.value = true
 }
 
-function previewCustomApp(appId) {
+function previewCustomApp(appId, { screenId = null, reboot = true } = {}) {
   const prevName = story.playerName
   const prevLocale = story.locale
   const prevColor = story.playerColor
@@ -1543,9 +1558,9 @@ function previewCustomApp(appId) {
   // lands on 'ready' without ever calling startIfNeeded(), which left entity
   // seeds (and every block reading them) empty in this preview.
   story.seedInitialContent()
-  phone.requestReboot()
+  if (reboot) phone.requestReboot()
   phone.unlock()
-  phone.openApp(appId)
+  phone.openApp(appId, { screenId })
 }
 
 // Auto-follows the Apps tab's own selection — switching into "apps" or
@@ -1556,7 +1571,6 @@ watch(
   () => (viewMode.value === 'apps' ? selectedCustomApp.value : null),
   (app) => {
     if (app) {
-      testModeOn.value = false
       previewCustomApp(app.id)
     }
   },

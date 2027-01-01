@@ -8,32 +8,29 @@
       alignItems: align || undefined,
     }"
   >
-    <div
-      v-for="(block, i) in visibleBlocks"
-      :key="i"
-      class="block-wrap"
-      :class="{ 'editor-hover': block === phone.hoveredEditorBlock }"
-      :style="{
-        marginTop:
-          block.type === 'footer' && block.sticky
-            ? 'auto'
-            : block.spacingBefore
-              ? `${block.spacingBefore}px`
-              : undefined,
-        marginBottom: block.spacingAfter ? `${block.spacingAfter}px` : undefined,
-      }"
-      @click="onBlockClick(block, $event)"
-    >
-      <component :is="blockComponent(block.type)" :block="block" />
-    </div>
+    <template v-for="(block, i) in visibleBlocks" :key="i">
+      <component :is="editor.add" v-if="editor && i === addAt" :blocks="blocks" :before="block" />
+      <component
+        :is="editor ? editor.frame : 'div'"
+        class="block-wrap"
+        :block="editor ? block : undefined"
+        :blocks="editor ? blocks : undefined"
+        :style="{
+          marginTop:
+            block.type === 'footer' && block.sticky
+              ? 'auto'
+              : block.spacingBefore
+                ? `${block.spacingBefore}px`
+                : undefined,
+          marginBottom: block.spacingAfter ? `${block.spacingAfter}px` : undefined,
+        }"
+      >
+        <component :is="blockComponent(block.type)" :block="block" />
+      </component>
+    </template>
+    <component :is="editor.add" v-if="editor && addAt === visibleBlocks.length" :blocks="blocks" />
   </div>
 </template>
-
-<script>
-// Click events whose innermost block is already selected. Module scope, not
-// setup(): nested BlockLists are separate instances sharing one event.
-const selectedByClick = new WeakSet()
-</script>
 
 <script setup>
 // The actual interpreter — one dispatch point, reused recursively by
@@ -49,28 +46,16 @@ const selectedByClick = new WeakSet()
 // visually since they don't shrink to content — row layout reads best with
 // blocks that size to their own content (badge, avatar, button).
 //
-// Every block is wrapped in a click-catching div (see onBlockClick: only the
-// innermost block gets selected, without stopping the event, which a
-// clickable card or map pin around it still needs) that reports the
-// clicked block to phone.editorSelectedBlock — see BlockBuilder.vue, which
-// watches it to auto-expand/scroll to the matching row in the editor. The
-// wrapper also carries the block's own optional spacingBefore/spacingAfter
-// override (see BlockPropertiesForm.vue's generic "advanced" section) — EXCEPT
-// for a sticky footer, whose wrap gets `margin-top: auto` instead (bug fix:
-// a footer used to just sit wherever it fell in the block order, only
-// reading as "pinned to the bottom" once there was enough OTHER content to
-// scroll past — margin-auto pushes it to the bottom of the flex column
-// immediately, and CustomAppRenderer.vue's own `.app-screen-scroll > .block-list`
-// rule makes sure that column actually fills the full screen height first,
-// or this would have nothing to push against on a short screen).
+// Every block is wrapped in a div carrying its own optional
+// spacingBefore/spacingAfter — EXCEPT a sticky footer, whose wrap gets
+// `margin-top: auto` instead: it pushes the footer to the bottom of the flex
+// column even on a screen with little content (CustomAppRenderer.vue's own
+// `.app-screen-scroll > .block-list` rule makes that column fill the screen).
 //
-// `editor-hover` is the OTHER direction of that same link — outlines
-// whichever block the author is currently hovering in the editor's own row
-// list (phone.hoveredEditorBlock, set/cleared by BlockBuilder.vue), so the
-// abstract list of rows and the actual visual result read as the same
-// thing rather than two disconnected views.
-import { computed } from 'vue'
-import { usePhoneStore } from '@/engine/stores/phone'
+// In the editor's app builder, which provides `blockEditor`, that wrap is the
+// editor's own frame (select, drag, marks) and every list ends with a way to
+// add a block. Nothing provides it in the game.
+import { computed, inject } from 'vue'
 import { useStoryStore } from '@/engine/stores/story'
 import HeaderBlock from './HeaderBlock.vue'
 import FooterBlock from './FooterBlock.vue'
@@ -94,12 +79,12 @@ import FormBlock from './FormBlock.vue'
 import LookupBlock from './LookupBlock.vue'
 import MapBlock from './MapBlock.vue'
 
-const phone = usePhoneStore()
+const editor = inject('blockEditor', null)
 const story = useStoryStore()
 
 // Same optional `requires` (flags/following) every timeline entry already
 // supports (see TimelineEntryCard.vue's identical "Condition d'affichage"
-// UX in BlockPropertiesForm.vue) — checked via the same story.checkConditions()
+// UX in useBlockRows.js) — checked via the same story.checkConditions()
 // used everywhere else, a block failing its condition is silently skipped,
 // not rendered blank/disabled.
 const props = defineProps({
@@ -122,8 +107,13 @@ const props = defineProps({
 // to author one (it's just another entry in the palette), it just never
 // shows up inline.
 const visibleBlocks = computed(() =>
-  props.blocks.filter((b) => b.type !== 'sheet' && story.checkConditions(b.requires)),
+  props.blocks.filter((b) => b.type !== 'sheet' && (editor || story.checkConditions(b.requires))),
 )
+// Editor only: a bar pinned to the bottom stays last, what is added goes above.
+const addAt = computed(() => {
+  const at = visibleBlocks.value.findIndex((b) => b.type === 'footer' && b.sticky)
+  return at < 0 ? visibleBlocks.value.length : at
+})
 
 const BLOCK_COMPONENTS = {
   header: HeaderBlock,
@@ -148,12 +138,6 @@ const BLOCK_COMPONENTS = {
   lookup: LookupBlock,
   map: MapBlock,
 }
-function onBlockClick(block, event) {
-  if (selectedByClick.has(event)) return
-  selectedByClick.add(event)
-  phone.selectCustomAppBlock(block)
-}
-
 function blockComponent(type) {
   return BLOCK_COMPONENTS[type] || null
 }
@@ -167,11 +151,5 @@ function blockComponent(type) {
 
 .block-wrap {
   min-width: 0;
-}
-
-.block-wrap.editor-hover {
-  outline: 2px solid var(--app-primary, #4c8bf5);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 </style>

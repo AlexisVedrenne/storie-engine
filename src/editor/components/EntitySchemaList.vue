@@ -113,7 +113,7 @@ function create() {
 // rows already have — this list previously deleted on a single stray click.
 // Worth being extra deliberate here specifically: a schema id can be
 // referenced from RequiresBuilder's entity-condition rows, EffectsBuilder,
-// and BlockPropertiesForm's entity-bound blocks project-wide, and deleting
+// and the app builder's entity-bound blocks project-wide, and deleting
 // it leaves those references silently dangling until the next
 // "Valider le projet" run — the message below says so explicitly (a full
 // "referenced in N places" pre-scan, findReferences.js-style, is a

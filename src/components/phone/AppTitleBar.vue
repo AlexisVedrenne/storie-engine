@@ -7,7 +7,7 @@
       <span class="app-chip" :style="{ background: color }">
         <q-icon :name="icon" size="13px" color="white" />
       </span>
-      <h1 class="big-title">{{ title }}</h1>
+      <h1 class="big-title"><slot name="title">{{ title }}</slot></h1>
     </div>
     <p v-if="subtitle" class="subtitle">{{ subtitle }}</p>
   </div>

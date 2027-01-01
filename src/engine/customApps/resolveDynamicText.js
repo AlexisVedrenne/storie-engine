@@ -30,11 +30,11 @@ export const FIXED_TOKENS = [
 // Only meaningful inside a `list` block's per-item template (see
 // ListBlock.vue/ListItemScope.vue) — the shape of `item` depends on the
 // block's own `source` (see blockKinds.js), so there are two separate
-// token sets; VariablePickerBtn shows whichever one matches (see its
+// token sets; useAppValues.js offers whichever one matches (see its
 // `itemScope` prop, now `'contacts'|'flagCollection'` instead of a plain
 // bool). No `{item:avatar}` text token for contacts — the avatar BLOCK
 // picks up the current contact's photo via its own "use contact's avatar"
-// toggle instead (see AvatarBlock.vue/BlockPropertiesForm.vue), since
+// toggle instead (see AvatarBlock.vue/useBlockRows.js), since
 // AssetField (the avatar image widget) has no free-text entry to type a
 // token into.
 export const CONTACT_ITEM_TOKENS = [
@@ -56,7 +56,7 @@ export const COLLECTION_ITEM_TOKENS = [
 // `source: 'entity'` items are `{ id, ...fields }` (story.entityItems), one
 // field per the AUTHOR'S OWN schema (see the Schémas tab) — unlike the two
 // fixed token sets above, there's no closed list to declare here. Builds one
-// token per schema field instead; VariablePickerBtn calls this directly
+// token per schema field instead; made by useAppValues.js
 // (given the schema def, looked up from `game.entitySchemas` by id) rather
 // than importing a static export.
 export function entityItemTokens(schema) {
@@ -129,7 +129,7 @@ export function resolveDynamicText(text, story, item) {
   // included verbatim), tokens substituted into the result after — same
   // order as story.js's own fill() (translateStory, then {name}).
   let out = story.translateStory(text, 'common')
-  out = out.replace(/\{flag:([a-zA-Z0-9_]+)\}/g, (_, key) => String(story.flags?.[key] ?? 0))
+  out = out.replace(/\{flag:([\w-]+)\}/g, (_, key) => String(story.flags?.[key] ?? 0))
   // `{entity:<schemaId>:<entityId>:<field>}` — see schemaFieldTokens above.
   // Independent of `item` (works in ANY text field, not just inside a
   // list's per-item template): `*` reads the first/only instance of that
@@ -137,7 +137,7 @@ export function resolveDynamicText(text, story, item) {
   // one. No matching schema/instance/field silently resolves to '', same
   // spirit as every other token here.
   out = out.replace(
-    /\{entity:([a-zA-Z0-9_]+):([a-zA-Z0-9_*]+):([a-zA-Z0-9_]+)\}/g,
+    /\{entity:([\w-]+):([\w*-]+):([\w-]+)\}/g,
     (_, schemaId, entityId, field) => {
       const instance =
         entityId === '*' ? story.entityItems(schemaId)[0] : story.entities?.[schemaId]?.[entityId]
@@ -148,7 +148,7 @@ export function resolveDynamicText(text, story, item) {
   // fields, see entityItemTokens above) — unlike the fixed alternation this
   // used to be, any `[a-zA-Z0-9_]+` is accepted and resolveItemToken's
   // `default` case falls back to reading it straight off `item`.
-  out = out.replace(/\{item:([a-zA-Z0-9_]+)\}/g, (_, field) =>
+  out = out.replace(/\{item:([\w-]+)\}/g, (_, field) =>
     String(resolveItemToken(field, item, story)),
   )
   for (const { id, token } of FIXED_TOKENS) {

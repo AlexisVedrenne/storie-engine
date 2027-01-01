@@ -8,8 +8,10 @@
       :style="{ color: block.iconColor || undefined }"
     />
     <div class="row-text">
-      <div class="row-label">{{ label }}</div>
-      <div v-if="sublabel" class="row-sublabel">{{ sublabel }}</div>
+      <div class="row-label"><BlockText :target="block" field="label" /></div>
+      <div v-if="editor || sublabel" class="row-sublabel">
+        <BlockText :target="block" field="sublabel" />
+      </div>
     </div>
     <q-icon v-if="block.chevron" name="chevron_right" size="18px" class="row-chevron" />
   </div>
@@ -19,11 +21,12 @@
 import { computed, inject } from 'vue'
 import { useStoryStore } from '@/engine/stores/story'
 import { resolveDynamicText } from '@/engine/customApps/resolveDynamicText'
+import BlockText from './BlockText.vue'
 
 const props = defineProps({ block: { type: Object, required: true } })
 const story = useStoryStore()
+const editor = inject('blockEditor', null)
 const listItem = inject('customAppListItem', null)
-const label = computed(() => resolveDynamicText(props.block.label, story, listItem) || '')
 const sublabel = computed(() => resolveDynamicText(props.block.sublabel, story, listItem))
 </script>
 

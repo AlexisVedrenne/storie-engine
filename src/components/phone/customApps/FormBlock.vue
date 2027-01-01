@@ -94,7 +94,7 @@ const label = computed(() => resolveDynamicText(props.block.label, story) || '')
 // For `target: 'entity'`, the widget type comes from the field's OWN
 // declared schema type instead of a second author choice — schedule/
 // ref:entity fields are structured data, not a fit for one input, so
-// they're excluded from the picker in BlockPropertiesForm.vue already; if
+// they're excluded from the picker in useBlockRows.js already; if
 // an old block still names one (schema edited after the form was set up),
 // this falls back to a plain text input rather than crashing.
 const entityField = computed(() => {

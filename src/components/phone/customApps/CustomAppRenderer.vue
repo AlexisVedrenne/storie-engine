@@ -70,7 +70,7 @@
 // its own data via phone.currentApp instead of receiving it as a prop,
 // since PhoneShell.vue's `<component :is="currentAppComponent">` line takes
 // no per-app props today — see story.js's toRegistryShape.
-import { computed, provide, ref, watch } from 'vue'
+import { computed, inject, provide, ref, watch } from 'vue'
 import { usePhoneStore } from '@/engine/stores/phone'
 import { useStoryStore } from '@/engine/stores/story'
 import { resolveAssetUrl } from '@/engine/assets'
@@ -81,8 +81,14 @@ import FormBlock from './FormBlock.vue'
 const phone = usePhoneStore()
 const story = useStoryStore()
 
+// In the editor's app builder, what is on screen is chosen there: refs to the
+// `app`, one of its screens, and the `sheet` opened over it if any.
+const editor = inject('blockEditor', null)
+
 const appDef = computed(() =>
-  (story.project?.customApps || []).find((a) => a.id === phone.currentApp),
+  editor
+    ? editor.app.value
+    : (story.project?.customApps || []).find((a) => a.id === phone.currentApp),
 )
 
 // PhoneShell keys `<component :is="...">` by phone.currentApp, so this
@@ -95,8 +101,8 @@ const appDef = computed(() =>
 // to a specific screen instead of the app's own default first one — read
 // and immediately cleared here (consumed once) so a later organic app-switch
 // never reuses a stale target.
-const initialScreenId = phone.pendingScreenId
-phone.pendingScreenId = null
+const initialScreenId = editor ? null : phone.pendingScreenId
+if (!editor) phone.pendingScreenId = null
 const activeScreenId = ref(initialScreenId || appDef.value?.screens?.[0]?.id || null)
 watch(appDef, (def) => {
   activeScreenId.value = def?.screens?.[0]?.id || null
@@ -104,14 +110,22 @@ watch(appDef, (def) => {
 
 const currentScreen = computed(
   () =>
+    editor?.screen.value ||
     appDef.value?.screens?.find((s) => s.id === activeScreenId.value) ||
     appDef.value?.screens?.[0] ||
     null,
 )
 
 provide('customAppNavigate', (screenId) => {
-  activeScreenId.value = screenId
+  if (!editor) activeScreenId.value = screenId
 })
+if (editor) {
+  watch(
+    () => editor.screen.value?.id,
+    (id) => (activeScreenId.value = id),
+    { immediate: true },
+  )
+}
 provide('customAppActiveScreenId', activeScreenId)
 
 // `sheet` blocks (pilier 03) — a modal that opens from a button's
@@ -127,8 +141,10 @@ watch(activeScreenId, () => {
   openSheetId.value = null
 })
 const screenSheets = computed(() => collectBlocksOfType(currentScreen.value?.blocks, 'sheet'))
-const openSheet = computed(
-  () => screenSheets.value.find((s) => s.sheetId === openSheetId.value) || null,
+const openSheet = computed(() =>
+  editor
+    ? editor.sheet.value
+    : screenSheets.value.find((s) => s.sheetId === openSheetId.value) || null,
 )
 // `<Transition>` keeps the backdrop's DOM node mounted for the whole leave
 // animation, but `openSheet` itself goes null the INSTANT `openSheetId`
@@ -138,9 +154,13 @@ const openSheet = computed(
 // when a sheet actually OPENS, so it keeps pointing at the closing sheet
 // throughout its own leave animation instead of flickering to empty.
 const displaySheet = ref(null)
-watch(openSheet, (s) => {
-  if (s) displaySheet.value = s
-})
+watch(
+  openSheet,
+  (s) => {
+    if (s) displaySheet.value = s
+  },
+  { immediate: true },
+)
 // 'bottom' (default, the original iOS-action-sheet look) / 'center' (a
 // plain centered dialog, no drag handle — it isn't a drawer) / 'top' (same
 // panel treatment as bottom, mirrored).
@@ -193,7 +213,7 @@ const syntheticFormBlock = computed(() =>
     : null,
 )
 
-// App theme (`def.theme`, authored in CustomAppEditor.vue's "Thème" panel)
+// App theme (`def.theme`, authored in AppBuilder.vue's "Thème" panel)
 // — a small fixed set of design tokens (7-role palette, a font stack, a
 // radius scale, a spacing scale), resolved here into CSS custom properties
 // on the screen's own root so every block underneath picks them up through
@@ -231,7 +251,7 @@ const themeVars = computed(() => {
   // badge, header icon, map pin...), `primary` just names that honestly.
   // Reading the legacy `palette.accent` key as a fallback means a project
   // saved before the rename keeps rendering its old color with zero
-  // migration; nothing ever writes `.accent` again (see CustomAppEditor.vue's
+  // migration; nothing ever writes `.accent` again (see AppBuilder.vue's
   // own `primaryColor` computed, which does the same read-old/write-new).
   const primary = palette.primary ?? palette.accent ?? '#4c8bf5'
   // `secondary` (user request) is a second brand-ish role, wired to the one
