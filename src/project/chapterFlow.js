@@ -7,9 +7,12 @@
 //   { kind: 'step',   id, conds, entry }            anything without branches
 //   { kind: 'choice', id, channel, conds, entry, arms }
 //   { kind: 'game',   id, conds, entry, arms }      a gesture, won or lost
-//   { kind: 'scene',  id, label, nodes }            steps folded under a title
+//   { kind: 'scene',  id, label, entries, nodes }   steps folded under a title
 // Line: { id, from, entry, option? }, `option` being set on the player's own.
 // Arm:  { id, option?, result?, conds, effects, nodes }
+// Every node has a `slot`, scenes and arms an `end`: where a step put just before
+// it, or last in it, goes. Slot: { list, before: entry | null, group }, see
+// chapterEdit.js.
 // `conds`: the `requires` objects that must all hold.
 //
 // A choice with a single answer is not a choice: it is how the player is made
@@ -20,7 +23,7 @@ import { hasAnyCondition } from './conditions'
 const ids = new WeakMap()
 let lastId = 0
 // Stable for as long as the entry lives, whatever its position.
-function idOf(object) {
+export function idOf(object) {
   if (!ids.has(object)) ids.set(object, `f${++lastId}`)
   return ids.get(object)
 }
@@ -37,25 +40,35 @@ export function channelOf(entry) {
 const withCondition = (conds, requires) =>
   hasAnyCondition(requires) ? [...conds, requires] : conds
 
-function addLine(nodes, channel, conds, line) {
+function addLine(nodes, slot, channel, conds, line) {
   const key = JSON.stringify([channel.app, channel.with, conds])
   const last = nodes[nodes.length - 1]
   if (last?.kind === 'talk' && last.key === key) last.lines.push(line)
-  else nodes.push({ kind: 'talk', id: `t-${line.id}`, key, channel, conds, lines: [line] })
+  else nodes.push({ kind: 'talk', id: `t-${line.id}`, slot, key, channel, conds, lines: [line] })
 }
 
-function addEntries(nodes, list, conds, insideScene) {
-  for (let i = 0; i < (list || []).length; i++) {
+// Adds list[start..end[ to `nodes`; `scene` is the group being walked, if any.
+function addEntries(nodes, list, start, end, conds, scene) {
+  for (let i = start; i < end; i++) {
     const entry = list[i]
     const group = entry.group
+    const slot = { list, before: entry, group: scene }
 
-    if (group?.id && !insideScene) {
-      let end = i
-      while (end + 1 < list.length && list[end + 1].group?.id === group.id) end++
+    if (group?.id && !scene) {
+      let stop = i + 1
+      while (stop < end && list[stop].group?.id === group.id) stop++
       const inner = []
-      addEntries(inner, list.slice(i, end + 1), conds, true)
-      nodes.push({ kind: 'scene', id: `s-${group.id}`, label: group.label || '', nodes: inner })
-      i = end
+      addEntries(inner, list, i, stop, conds, group)
+      nodes.push({
+        kind: 'scene',
+        id: `s-${group.id}`,
+        slot,
+        label: group.label || '',
+        entries: list.slice(i, stop),
+        nodes: inner,
+        end: { list, before: list[stop] || null, group },
+      })
+      i = stop - 1
       continue
     }
 
@@ -64,17 +77,18 @@ function addEntries(nodes, list, conds, insideScene) {
 
     if (entry.type === 'message' || entry.type === 'dm' || entry.type === 'appDm') {
       const from = entry.type === 'message' ? entry.contact : entry.from
-      addLine(nodes, channelOf(entry), own, { id, from, entry })
+      addLine(nodes, slot, channelOf(entry), own, { id, from, entry })
     } else if (entry.type === 'choice') {
       const options = entry.options || []
       if (options.length === 1) {
         const [option] = options
-        addLine(nodes, channelOf(entry), own, { id, from: 'me', entry, option })
-        addEntries(nodes, option.then, own, false)
+        addLine(nodes, slot, channelOf(entry), own, { id, from: 'me', entry, option })
+        if (option.then?.length) addEntries(nodes, option.then, 0, option.then.length, own, null)
       } else {
         nodes.push({
           kind: 'choice',
           id,
+          slot,
           channel: channelOf(entry),
           conds: own,
           entry,
@@ -84,6 +98,7 @@ function addEntries(nodes, list, conds, insideScene) {
             conds: withCondition([], option.requires),
             effects: option.effects,
             nodes: buildFlow(option.then),
+            end: branchEnd(option, 'then'),
           })),
         })
       }
@@ -91,28 +106,47 @@ function addEntries(nodes, list, conds, insideScene) {
       nodes.push({
         kind: 'game',
         id,
+        slot,
         conds: own,
         entry,
         arms: [
-          ['won', entry.onWin],
-          ['lost', entry.onLose],
-        ].map(([result, branch]) => ({
+          ['won', 'onWin'],
+          ['lost', 'onLose'],
+        ].map(([result, key]) => ({
           id: `${id}-${result}`,
           result,
           conds: [],
-          effects: branch?.effects,
-          nodes: buildFlow(branch?.then),
+          effects: entry[key]?.effects,
+          nodes: buildFlow(entry[key]?.then),
+          end: branchEnd(entry, key),
         })),
       })
     } else {
-      nodes.push({ kind: 'step', id, conds: own, entry })
+      nodes.push({ kind: 'step', id, slot, conds: own, entry })
     }
+  }
+}
+
+// The list of a branch may not exist until something is put in it.
+function branchEnd(owner, key) {
+  return {
+    before: null,
+    group: null,
+    get list() {
+      if (key === 'then') {
+        owner.then ??= []
+        return owner.then
+      }
+      owner[key] ??= {}
+      owner[key].then ??= []
+      return owner[key].then
+    },
   }
 }
 
 export function buildFlow(timeline) {
   const nodes = []
-  addEntries(nodes, timeline, [], false)
+  addEntries(nodes, timeline || [], 0, timeline?.length || 0, [], null)
   return nodes
 }
 

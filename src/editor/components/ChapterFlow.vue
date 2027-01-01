@@ -14,10 +14,12 @@
     >
       <div ref="flowRef" class="flow-sheet" :style="{ zoom: scale }">
         <div class="pill">{{ t('chapterFlow.start') }}</div>
-        <ChapterFlowNodes stem :nodes="nodes" :opened="opened" @toggle="toggle" />
-        <div class="stem" />
-        <div v-if="!nodes.length" class="pill muted">{{ t('chapterFlow.emptyChapter') }}</div>
-        <div v-if="!nodes.length" class="stem" />
+        <ChapterFlowNodes
+          :nodes="nodes"
+          :end="{ list: chapter.timeline, before: null, group: null }"
+          :opened="opened"
+          :empty-label="nodes.length ? '' : t('chapterFlow.addFirst')"
+        />
 
         <div class="ending">
           <template v-if="exits.length">
@@ -41,6 +43,8 @@
       </div>
     </div>
 
+    <FlowPopup ref="popupRef" />
+
     <div class="flow-tools">
       <template v-if="scenes.length">
         <button type="button" class="text" @click="toggleAll">
@@ -62,16 +66,36 @@
 
 <script setup>
 // A whole chapter as a diagram, from its first step to the chapters it leads
-// to. Read only for now: writing still happens in TimelineEditor.vue.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// to, written in place. The steps are drawn by ChapterFlowNodes.vue; every
+// change goes through src/project/chapterEdit.js.
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { Notify } from 'quasar'
 import { useStoryStore } from '@/engine/stores/story'
-import { buildFlow, listScenes } from '@/project/chapterFlow'
+import { buildFlow, idOf, listScenes } from '@/project/chapterFlow'
+import {
+  duplicateEntries,
+  insertAfterLine,
+  insertAt,
+  makeScene,
+  moveEntries,
+  newChoice,
+  newLine,
+  removeEntries,
+  setChannel,
+  slotAfterLine,
+  swapLines,
+} from '@/project/chapterEdit'
 import { describeRequires, hasAnyCondition } from '@/project/conditions'
 import { useEditorI18n } from '@/editor/i18n'
 import ChapterFlowNodes from '@/editor/components/ChapterFlowNodes.vue'
+import FlowPopup from '@/editor/components/FlowPopup.vue'
+import { newEntry } from '@/editor/utils/entryTypes'
+import { parseChannel } from '@/editor/composables/useFlowText'
 
 const props = defineProps({ chapter: { type: Object, required: true } })
-const emit = defineEmits(['open'])
+// `checkpoint`: about to change the structure, what was typed so far is a step
+// of its own for undo. `undo`: take the last change back.
+const emit = defineEmits(['open', 'checkpoint', 'undo'])
 const { t } = useEditorI18n()
 const story = useStoryStore()
 
@@ -126,6 +150,215 @@ async function keepInPlace(el, change) {
   viewRef.value.scrollTop += after.top - before.top
 }
 
+// ---- changes
+const popupRef = ref(null)
+const root = () => props.chapter.timeline
+const entriesOf = (node) =>
+  node.kind === 'talk' ? node.lines.map((l) => l.entry) : node.entries || [node.entry]
+const newGroupId = () => `g-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+function change(action) {
+  emit('checkpoint')
+  return action()
+}
+const refuse = () => Notify.create({ type: 'warning', message: t('chapterFlow.cannotMove') })
+
+const find = (attribute, id) => flowRef.value.querySelector(`[data-${attribute}="${id}"]`)
+async function focusText(id, atEnd = false) {
+  await nextTick()
+  const el = find('text', id)
+  el?.focus()
+  if (atEnd) el?.setSelectionRange(el.value.length, el.value.length)
+}
+
+const groupOf = (id) => story.project?.threads?.find((g) => g.id === id)
+function defaultChannel() {
+  const contact = story.contactsList.find((c) => c.id !== 'me')?.id
+  return { app: story.enabledAppIds.includes('messages') ? 'sms' : 'pixly', with: contact }
+}
+const someoneIn = (channel) => {
+  const group = groupOf(channel.with)
+  return group ? (group.participants || []).find((id) => id !== 'me') || 'me' : channel.with
+}
+
+async function addStep(at, near, type) {
+  const channel = near || defaultChannel()
+  const entry = change(() =>
+    insertAt(
+      root(),
+      at,
+      type === 'talk'
+        ? newLine(channel, someoneIn(channel))
+        : type === 'choice'
+          ? newChoice(channel, 2)
+          : newEntry(type, story),
+    ),
+  )
+  if (type === 'talk') focusText(idOf(entry))
+  else if (type === 'choice') focusText(idOf(entry.options[0]))
+  else {
+    await nextTick()
+    openSettings(idOf(entry), entry)
+  }
+}
+
+function openSettings(id, entry) {
+  const el = find('node', id)
+  el?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  if (el) popupRef.value.openSettings(el, entry)
+}
+
+// Always with a way back: a branch can hold a lot of writing.
+function remove(entries, isScene, name, quiet = false) {
+  const lost = change(() => removeEntries(root(), entries, isScene))
+  if (quiet && !lost) return
+  const message = t('chapterFlow.removed', { name })
+  Notify.create({
+    message: lost ? `${message} ${t('chapterFlow.removedWith', { n: lost })}` : message,
+    timeout: 7000,
+    actions: [{ label: t('chapterMap.undo'), color: 'primary', handler: () => emit('undo') }],
+  })
+}
+
+const dragging = ref(null)
+
+provide('chapterFlow', {
+  dragging,
+  // Later than the event itself: changing the page right away cancels the drag.
+  dragStart: (node) => setTimeout(() => (dragging.value = node)),
+  dragEnd: () => (dragging.value = null),
+  drop(at) {
+    const node = dragging.value
+    dragging.value = null
+    if (!node || (node.slot.before === at.before && at.before)) return
+    const ok = change(() => moveEntries(root(), entriesOf(node), at, node.kind === 'scene'))
+    if (!ok && !entriesOf(node).includes(at.before)) refuse()
+  },
+
+  toggle,
+  openSettings,
+  focusAnswer: (arm) => arm && focusText(arm.id),
+  openMenu: (el, items) => popupRef.value.openMenu(el, items),
+  pickStep: (el, at, channel) => popupRef.value.openSteps(el, (type) => addStep(at, channel, type)),
+  pickStepAfter: (line, channel) =>
+    popupRef.value.openSteps(find('text', line.id), (type) =>
+      addStep(slotAfterLine(root(), line.entry), channel, type),
+    ),
+
+  addLine(node, index, from) {
+    const added = change(() =>
+      insertAfterLine(root(), node.lines[index].entry, newLine(node.channel, from)),
+    )
+    focusText(idOf(added))
+  },
+  // By the menu, something was there to lose; by Backspace, it was empty.
+  removeLine(node, index, withNotice = false) {
+    const { entry } = node.lines[index]
+    const near = node.lines[index - 1] || node.lines[index + 1]
+    if (withNotice) remove([entry], false, t('chapterFlow.aMessage'))
+    else if (!entry.image) {
+      remove([entry], false, t('chapterFlow.aMessage'), true)
+      if (near) focusText(near.id, true)
+    }
+  },
+  swap(a, b) {
+    if (!change(() => swapLines(root(), a.entry, b.entry))) refuse()
+  },
+
+  addAnswer(entry) {
+    change(() => entry.options.push({ text: '', then: [] }))
+    focusText(idOf(entry.options[entry.options.length - 1]))
+  },
+  answerMenu(el, entry, index) {
+    const { options } = entry
+    const shift = (by) => change(() => options.splice(index + by, 0, options.splice(index, 1)[0]))
+    popupRef.value.openMenu(el, [
+      index > 0 && {
+        icon: 'arrow_back',
+        label: t('chapterFlow.moveLeft'),
+        run: () => shift(-1),
+      },
+      index < options.length - 1 && {
+        icon: 'arrow_forward',
+        label: t('chapterFlow.moveRight'),
+        run: () => shift(1),
+      },
+      {
+        icon: 'delete',
+        label: t('common.delete'),
+        danger: true,
+        run() {
+          change(() => options.splice(index, 1))
+          Notify.create({
+            message: t('chapterFlow.removed', { name: t('chapterFlow.anAnswer') }),
+            timeout: 7000,
+            actions: [
+              { label: t('chapterMap.undo'), color: 'primary', handler: () => emit('undo') },
+            ],
+          })
+        },
+      },
+    ])
+  },
+
+  setChannel(node, value) {
+    const channel = parseChannel(value)
+    const group = !!groupOf(channel.with)
+    change(() => entriesOf(node).forEach((entry) => setChannel(entry, channel, group)))
+  },
+
+  renameScene(node, label) {
+    change(() => node.entries.forEach((entry) => (entry.group.label = label.trim())))
+  },
+  nodeMenu(el, node) {
+    const isScene = node.kind === 'scene'
+    popupRef.value.openMenu(el, [
+      ['step', 'game'].includes(node.kind) && {
+        icon: 'tune',
+        label: t('chapterFlow.settings'),
+        run: () => openSettings(node.id, node.entry),
+      },
+      {
+        icon: 'content_copy',
+        label: t('chapterGraph.duplicate'),
+        run: () =>
+          change(() => duplicateEntries(root(), entriesOf(node), isScene ? newGroupId() : null)),
+      },
+      !isScene &&
+        !node.slot.group && {
+          icon: 'create_new_folder',
+          label: t('chapterFlow.putInScene'),
+          async run() {
+            const id = newGroupId()
+            if (!change(() => makeScene(root(), entriesOf(node), { id, label: '' }))) {
+              refuse()
+              return
+            }
+            opened.value = new Set([...opened.value, `s-${id}`])
+            await nextTick()
+            find('node', `s-${id}`)?.querySelector('input').focus()
+          },
+        },
+      isScene && {
+        icon: 'folder_off',
+        label: t('chapterFlow.undoScene'),
+        run: () => change(() => node.entries.forEach((entry) => delete entry.group)),
+      },
+      {
+        icon: 'delete',
+        label: t('common.delete'),
+        danger: true,
+        run: () =>
+          remove(
+            entriesOf(node),
+            isScene,
+            isScene ? `« ${node.label || t('chapterFlow.scene')} »` : t('chapterFlow.aStep'),
+          ),
+      },
+    ])
+  },
+})
+
 // ---- zoom and position
 const MIN = 0.2
 const MAX = 1.3
@@ -176,7 +409,7 @@ function onWheel(ev) {
 // Dragging the background moves the diagram.
 const panning = ref(null)
 function onPointerDown(ev) {
-  if (ev.button || ev.target.closest('.card, .answer, .ending, button')) return
+  if (ev.button || ev.target.closest('.card, .answer, .ending, button, .talk-bar')) return
   const view = viewRef.value
   // On a scrollbar: let it scroll.
   const box = view.getBoundingClientRect()
@@ -194,6 +427,7 @@ function onPointerMove(ev) {
 // point (size 0), hence the observer.
 let centered = false
 function reset() {
+  popupRef.value?.close()
   opened.value = new Set(scenes.value.length > 1 ? [] : scenes.value.map((s) => s.id))
   centered = false
   nextTick(centerOnce)
@@ -203,7 +437,13 @@ function centerOnce() {
   centered = true
   fit(0.8)
 }
-watch(() => props.chapter, reset)
+// (Undo can put an equal copy in place of the same chapter: stay there.)
+watch(
+  () => props.chapter,
+  (now, before) => {
+    if (now.id !== before.id) reset()
+  },
+)
 let observer
 onMounted(() => {
   reset()
@@ -215,6 +455,8 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <style scoped>
 .chapter-flow {
+  /* A selection would be dragged instead of the card. Fields are not concerned. */
+  user-select: none;
   position: relative;
   height: 100%;
   min-height: 0;
@@ -247,23 +489,12 @@ onBeforeUnmount(() => observer?.disconnect())
   cursor: default;
 }
 
-.stem {
-  width: 2px;
-  height: 28px;
-  background: #8d8696;
-}
-
 .pill {
   padding: 8px 18px;
   border: 1px solid var(--color-border);
   border-radius: 99px;
   background: var(--color-surface);
   font-weight: 600;
-}
-
-.pill.muted {
-  color: var(--color-text-muted);
-  font-weight: 400;
 }
 
 .ending {

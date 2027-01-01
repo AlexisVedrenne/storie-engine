@@ -1,7 +1,10 @@
 // Everything the chapter diagram says in words: names, icons, one-line
 // summaries, conditions and consequences.
+import { computed } from 'vue'
 import { useStoryStore } from '@/engine/stores/story'
-import { CUSTOM_ENTRY_TYPE_BY_TYPE } from '@/engine/apps/entryTypeRegistry'
+import { ENTRY_TYPE_APP } from '@/engine/apps/appIds'
+import { CUSTOM_ENTRY_TYPES, CUSTOM_ENTRY_TYPE_BY_TYPE } from '@/engine/apps/entryTypeRegistry'
+import { appHasBlockType } from '@/engine/customApps/appHasModule'
 import { describeRequires, hasAnyCondition } from '@/project/conditions'
 import { describeEffects } from '@/project/effects'
 import { flowContent } from '@/project/chapterFlow'
@@ -9,6 +12,8 @@ import { entryTypeLabel } from '@/editor/i18n/sharedOverrides'
 import { useEditorI18n } from '@/editor/i18n'
 
 const ICONS = {
+  talk: 'chat_bubble_outline',
+  choice: 'call_split',
   post: 'dynamic_feed',
   photo: 'photo',
   story: 'auto_awesome',
@@ -22,6 +27,22 @@ const ICONS = {
   hallucination: 'blur_on',
   fakeTyping: 'more_horiz',
   pause: 'pause',
+}
+
+// What can be added, by intent. Kinds brought by an app join the first group.
+const GROUPS = {
+  tell: ['talk', 'choice', 'call', 'fakeTyping', ...CUSTOM_ENTRY_TYPES.map((d) => d.type)],
+  show: ['photo', 'post', 'story', 'reel'],
+  pace: ['pause', 'timeskip'],
+  mood: ['music', 'vfx', 'hallucination'],
+  play: ['effect', 'interaction'],
+}
+
+// A conversation as a single menu value.
+export const channelValue = (channel) => `${channel.app}|${channel.with}`
+export function parseChannel(value) {
+  const cut = value.indexOf('|')
+  return { app: value.slice(0, cut), with: value.slice(cut + 1) }
 }
 
 export function useFlowText() {
@@ -43,8 +64,8 @@ export function useFlowText() {
   function conversationName(id) {
     return story.project?.threads?.find((g) => g.id === id)?.name || personName(id)
   }
-  function isGroup(id) {
-    return !!story.project?.threads?.some((g) => g.id === id)
+  function groupOf(id) {
+    return story.project?.threads?.find((g) => g.id === id) || null
   }
   function appName(app) {
     if (app === 'sms') return t('chapterFlow.sms')
@@ -53,6 +74,41 @@ export function useFlowText() {
   }
   const channelText = (channel) =>
     t('chapterFlow.channel', { app: appName(channel.app), name: conversationName(channel.with) })
+
+  // Every conversation a message can go to. Groups do not exist by SMS.
+  const channelOptions = computed(() => {
+    const people = (story.project?.contacts || []).filter((c) => c.id !== 'me')
+    const groups = story.project?.threads || []
+    const apps = [
+      story.enabledAppIds.includes('messages') && 'sms',
+      story.enabledAppIds.includes('social') && 'pixly',
+      ...(story.project?.customApps || [])
+        .filter((a) => appHasBlockType(a, 'conversations'))
+        .map((a) => a.id),
+    ].filter(Boolean)
+    return apps.flatMap((app) => [
+      { section: appName(app) },
+      ...(app === 'sms' ? people : [...groups, ...people]).map((who) => ({
+        value: channelValue({ app, with: who.id }),
+        label: who.name || who.id,
+        color: who.color,
+      })),
+    ])
+  })
+
+  // An app the game does not have cannot receive anything.
+  const stepOptions = computed(() =>
+    Object.entries(GROUPS).flatMap(([group, types]) => {
+      const usable = types.filter(
+        (type) => !ENTRY_TYPE_APP[type] || story.enabledAppIds.includes(ENTRY_TYPE_APP[type]),
+      )
+      if (!usable.length) return []
+      return [
+        { section: t(`chapterFlow.groups.${group}`) },
+        ...usable.map((type) => ({ value: type, label: kindName(type), icon: kindIcon(type) })),
+      ]
+    }),
+  )
 
   function conditionText(conds) {
     const texts = (conds || [])
@@ -143,7 +199,9 @@ export function useFlowText() {
     story,
     seconds,
     personName,
-    isGroup,
+    groupOf,
+    channelOptions,
+    stepOptions,
     channelText,
     conditionText,
     effectTexts,

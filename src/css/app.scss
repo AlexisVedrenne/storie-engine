@@ -118,6 +118,12 @@ html {
 
 // Settings of ONE thing, opened right next to it (docs/prototypes/story-page.html):
 // one line per setting, its name on the left and its value on the right.
+// Menus are attached to <body>, outside the page that sets the font.
+.bubble.q-menu,
+.nav-menu.q-menu {
+  font-family: var(--font-ui);
+}
+
 .bubble.q-menu {
   width: 384px;
   max-width: 92vw;

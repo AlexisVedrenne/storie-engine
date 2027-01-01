@@ -1,108 +1,138 @@
 <template>
   <div class="flow-seq">
     <template v-for="(node, i) in nodes" :key="node.id">
-      <div v-if="i || stem" class="stem" />
+      <FlowSlot :at="node.slot" :channel="channelAt(i)" />
 
       <section
         v-if="node.kind === 'scene'"
         class="card scene"
         :data-node="node.id"
-        :aria-label="node.label"
+        :aria-label="node.label || t('chapterFlow.scene')"
       >
-        <button
-          type="button"
+        <div
           class="card-head"
-          :aria-expanded="opened.has(node.id)"
-          @click="emit('toggle', node.id)"
+          draggable="true"
+          @dragstart="drag($event, node)"
+          @dragend="flow.dragEnd"
         >
           <q-icon name="folder" size="18px" />
-          <span class="card-title">{{ node.label || text.t('chapterFlow.scene') }}</span>
-          <q-icon :name="opened.has(node.id) ? 'expand_less' : 'expand_more'" size="20px" />
-        </button>
-        <p class="card-text">{{ text.contentText(node.nodes) }}</p>
-      </section>
-
-      <section v-else-if="node.kind === 'talk'" class="card talk">
-        <div class="card-head">
-          <q-icon name="chat_bubble_outline" size="18px" />
-          <span class="card-title">{{ text.channelText(node.channel) }}</span>
-        </div>
-        <p v-if="node.conds.length" class="mark block">{{ text.conditionText(node.conds) }}</p>
-        <div
-          v-for="(line, j) in node.lines"
-          :key="line.id"
-          class="line"
-          :class="{ me: line.from === 'me', next: node.lines[j - 1]?.from === line.from }"
-        >
-          <template v-if="line.from !== 'me'">
-            <AppAvatar
-              v-if="node.lines[j - 1]?.from !== line.from"
-              :name="text.personName(line.from)"
-              :color="contactOf(line.from)?.color"
-              :image="contactOf(line.from)?.avatar || ''"
-              :size="28"
-            />
-            <span v-else />
-          </template>
-          <div class="said">
-            <small
-              v-if="
-                line.from !== 'me' &&
-                text.isGroup(node.channel.with) &&
-                node.lines[j - 1]?.from !== line.from
-              "
-              >{{ text.personName(line.from) }}</small
-            >
-            <div v-if="lineText(line) || !line.entry.image" class="bubble-text">
-              {{ lineText(line) || text.t('chapterFlow.noText') }}
-            </div>
-            <img
-              v-if="line.entry.image"
-              class="line-image"
-              :src="resolveAssetUrl(line.entry.image)"
-              loading="lazy"
-              alt=""
-            />
-            <span v-for="m in lineMarks(line)" :key="m" class="mark">{{ m }}</span>
-          </div>
-        </div>
-      </section>
-
-      <section v-else class="card" :class="{ fork: node.arms }">
-        <div class="card-head">
-          <q-icon
-            :name="node.kind === 'choice' ? 'call_split' : text.kindIcon(node.entry.type)"
-            size="18px"
+          <input
+            class="scene-title"
+            type="text"
+            :value="node.label"
+            :placeholder="t('chapterFlow.sceneTitle')"
+            :aria-label="t('chapterFlow.sceneTitle')"
+            @change="flow.renameScene(node, $event.target.value)"
+            @keydown.enter="$event.target.blur()"
           />
-          <span class="card-title">{{
-            node.kind === 'choice'
-              ? text.t('chapterFlow.playerChooses')
-              : text.kindName(node.entry.type)
-          }}</span>
+          <button
+            type="button"
+            class="head-btn fold"
+            :aria-expanded="opened.has(node.id)"
+            :aria-label="t(opened.has(node.id) ? 'chapterFlow.foldScene' : 'chapterFlow.openScene')"
+            @click="flow.toggle(node.id)"
+          >
+            <q-icon :name="opened.has(node.id) ? 'expand_less' : 'expand_more'" size="20px" />
+          </button>
+          <button
+            type="button"
+            class="head-btn"
+            :aria-label="t('chapterFlow.stepOptions')"
+            @click="flow.nodeMenu($event.currentTarget, node)"
+          >
+            <q-icon name="more_horiz" size="20px" />
+          </button>
+        </div>
+        <p class="card-text clickable" @click="flow.toggle(node.id)">
+          {{ text.contentText(node.nodes) }}
+        </p>
+      </section>
+
+      <section
+        v-else
+        class="card"
+        :class="{ fork: node.arms }"
+        :data-node="node.id"
+        :aria-label="nodeName(node)"
+      >
+        <div
+          class="card-head"
+          draggable="true"
+          @dragstart="drag($event, node)"
+          @dragend="flow.dragEnd"
+        >
+          <q-icon :name="nodeIcon(node)" size="18px" />
+          <span class="card-title">
+            <PickMenu
+              v-if="node.kind === 'talk'"
+              :model-value="channelValue(node.channel)"
+              :options="text.channelOptions.value"
+              :aria-label="t('chapterFlow.changeChannel')"
+              @update:model-value="(v) => flow.setChannel(node, v)"
+              >{{ text.channelText(node.channel) }}</PickMenu
+            >
+            <template v-else>{{ nodeName(node) }}</template>
+          </span>
+          <button
+            v-if="node.kind === 'choice'"
+            type="button"
+            class="small-btn"
+            @click="flow.addAnswer(node.entry)"
+          >
+            {{ t('chapterFlow.addAnswer') }}
+          </button>
+          <button
+            type="button"
+            class="head-btn"
+            :aria-label="t('chapterFlow.stepOptions')"
+            @click="flow.nodeMenu($event.currentTarget, node)"
+          >
+            <q-icon name="more_horiz" size="20px" />
+          </button>
         </div>
         <p v-if="node.conds.length" class="mark block">{{ text.conditionText(node.conds) }}</p>
-        <p v-if="node.kind === 'choice'" class="card-text">
-          {{ text.channelText(node.channel) }}
-          <template v-if="node.entry.prompt"><br />{{ node.entry.prompt }}</template>
-        </p>
-        <p v-else class="card-text">{{ text.summary(node.entry) }}</p>
-        <p v-if="node.kind === 'choice' && !node.arms.length" class="card-text bad">
-          {{ text.t('chapterFlow.noAnswer') }}
-        </p>
+
+        <ChapterFlowTalk v-if="node.kind === 'talk'" :node="node" />
+        <div v-else-if="node.kind === 'choice'" class="card-text">
+          <PickMenu
+            soft
+            :model-value="channelValue(node.channel)"
+            :options="text.channelOptions.value"
+            :aria-label="t('chapterFlow.changeChannel')"
+            @update:model-value="(v) => flow.setChannel(node, v)"
+            >{{ text.channelText(node.channel) }}</PickMenu
+          >
+          <FlowText
+            v-model="node.entry.prompt"
+            class="prompt"
+            :placeholder="t('chapterFlow.promptHint')"
+            :aria-label="t('chapterFlow.promptHint')"
+            @keydown.enter.exact.prevent
+          />
+          <p v-if="!node.arms.length" class="bad">{{ t('chapterFlow.noAnswer') }}</p>
+        </div>
+        <button
+          v-else
+          type="button"
+          class="card-text step-text"
+          :aria-label="t('chapterFlow.settingsOf', { name: nodeName(node) })"
+          @click="flow.openSettings(node.id, node.entry)"
+        >
+          {{ text.summary(node.entry) }}
+        </button>
       </section>
 
       <!-- An open scene: its steps, then a way to close it from the bottom. -->
       <template v-if="node.kind === 'scene' && opened.has(node.id)">
         <ChapterFlowNodes
-          stem
           :nodes="node.nodes"
+          :end="node.end"
           :opened="opened"
           :depth="depth"
-          @toggle="(id) => emit('toggle', id)"
+          :channel="channelAt(i)"
         />
-        <div class="stem" />
-        <button type="button" class="join" @click="emit('toggle', node.id)">
-          {{ text.t('chapterFlow.sceneEnd', { name: node.label || text.t('chapterFlow.scene') }) }}
+        <button type="button" class="join" @click="flow.toggle(node.id)">
+          {{ t('chapterFlow.sceneEnd', { name: node.label || t('chapterFlow.scene') }) }}
         </button>
       </template>
 
@@ -116,30 +146,48 @@
             :style="{ '--path': PATHS[(j + depth * 2) % PATHS.length] }"
           >
             <div class="answer">
-              <small>{{
-                text.t(arm.result ? 'chapterFlow.ifGesture' : 'chapterFlow.ifAnswer')
-              }}</small>
-              <b>{{
-                arm.result
-                  ? text.t(`chapterFlow.${arm.result}`)
-                  : arm.option.text || text.t('chapterFlow.noText')
-              }}</b>
+              <div class="answer-head">
+                <small>{{
+                  t(arm.result ? 'chapterFlow.ifGesture' : 'chapterFlow.ifAnswer')
+                }}</small>
+                <button
+                  v-if="arm.option"
+                  type="button"
+                  class="head-btn"
+                  :aria-label="t('chapterFlow.answerOptions')"
+                  @click="flow.answerMenu($event.currentTarget, node.entry, j)"
+                >
+                  <q-icon name="more_horiz" size="20px" />
+                </button>
+              </div>
+              <b v-if="arm.result">{{ t(`chapterFlow.${arm.result}`) }}</b>
+              <FlowText
+                v-else
+                v-model="arm.option.text"
+                class="answer-text"
+                :data-text="arm.id"
+                :placeholder="t('chapterFlow.writeAnswer')"
+                :aria-label="t('chapterFlow.answerN', { n: j + 1 })"
+                @keydown.enter.exact.prevent="flow.focusAnswer(node.arms[j + 1])"
+              />
               <span v-for="m in armMarks(arm)" :key="m" class="mark">{{ m }}</span>
             </div>
             <ChapterFlowNodes
-              stem
               :nodes="arm.nodes"
+              :end="arm.end"
               :opened="opened"
               :depth="depth + 1"
-              @toggle="(id) => emit('toggle', id)"
+              :channel="node.channel || channelAt(i)"
             />
             <div class="stem fill" />
           </div>
         </div>
         <div class="stem" />
-        <div class="join">{{ text.t('chapterFlow.thenAll') }}</div>
+        <div class="join">{{ t('chapterFlow.thenAll') }}</div>
       </template>
     </template>
+
+    <FlowSlot :at="end" :channel="channelAt(nodes.length)" :label="emptyLabel" />
   </div>
 </template>
 
@@ -147,43 +195,66 @@
 // The steps of a chapter drawn one under the other, each choice opening into
 // side-by-side branches that meet again below. Calls itself for the inside of
 // a scene and for every branch. Lines between cards are plain CSS, so nothing
-// has to be measured or redrawn when a text grows.
-import AppAvatar from '@/components/phone/AppAvatar.vue'
-import { resolveAssetUrl } from '@/engine/assets'
-import { useFlowText } from '@/editor/composables/useFlowText'
+// has to be measured or redrawn when a text grows. What the buttons do is in
+// ChapterFlow.vue, provided as `chapterFlow`.
+import { inject } from 'vue'
+import ChapterFlowTalk from '@/editor/components/ChapterFlowTalk.vue'
+import FlowSlot from '@/editor/components/FlowSlot.vue'
+import FlowText from '@/editor/components/FlowText.vue'
+import PickMenu from '@/editor/components/PickMenu.vue'
+import { channelValue, useFlowText } from '@/editor/composables/useFlowText'
 
 defineOptions({ name: 'ChapterFlowNodes' })
-defineProps({
-  // See src/project/chapterFlow.js for the shape of a node.
+const props = defineProps({
+  // See src/project/chapterFlow.js for the shape of a node and of a slot.
   nodes: { type: Array, required: true },
+  // Where a step added last goes.
+  end: { type: Object, required: true },
   // Ids of the scenes currently unfolded.
   opened: { type: Set, required: true },
   depth: { type: Number, default: 0 },
-  // Draw a line above the first card: there is something before it.
-  stem: { type: Boolean, default: false },
+  // The conversation going on before the first step.
+  channel: { type: Object, default: null },
+  emptyLabel: { type: String, default: '' },
 })
-const emit = defineEmits(['toggle'])
+const flow = inject('chapterFlow')
 const text = useFlowText()
+const t = text.t
 
 // Light enough for dark text, and told apart from one branch to the next.
 const PATHS = ['#9cc4ff', '#ffb38a', '#a5dfae', '#e5b1f2', '#f2d479', '#8fdcdc']
 
-const contactOf = (id) => text.story.project?.contacts?.find((c) => c.id === id)
-const lineText = (line) => (line.option ? line.option.text : line.entry.text)
+const nodeName = (node) =>
+  node.kind === 'choice'
+    ? t('chapterFlow.playerChooses')
+    : node.kind === 'talk'
+      ? text.channelText(node.channel)
+      : text.kindName(node.entry.type)
+const nodeIcon = (node) =>
+  text.kindIcon(node.kind === 'talk' || node.kind === 'choice' ? node.kind : node.entry.type)
 
-function lineMarks({ entry, option }) {
-  return [
-    entry.deleteAfter && text.t('chapterFlow.vanishes', { time: text.seconds(entry.deleteAfter) }),
-    option && entry.prompt && text.t('chapterFlow.question', { text: entry.prompt }),
-    option && text.conditionText([option.requires]),
-    ...(option ? text.effectTexts(option.effects) : []),
-  ].filter(Boolean)
+function channelAt(i) {
+  for (let k = i - 1; k >= 0; k--) if (props.nodes[k].channel) return props.nodes[k].channel
+  return props.channel || props.nodes[i]?.channel || null
 }
+
 const armMarks = (arm) =>
   [text.conditionText(arm.conds), ...text.effectTexts(arm.effects)].filter(Boolean)
+
+function drag(ev, node) {
+  // Selecting text in the title must not carry the card away.
+  if (ev.target.tagName === 'INPUT') return
+  ev.dataTransfer.effectAllowed = 'move'
+  ev.dataTransfer.setData('text/plain', '')
+  flow.dragStart(node)
+}
 </script>
 
 <style scoped>
+.answer-text:focus {
+  outline-color: #1d1b22;
+}
+
 .flow-seq,
 .arm {
   display: flex;
@@ -220,7 +291,7 @@ const armMarks = (arm) =>
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 11px 14px 6px;
+  padding: 8px 8px 6px 14px;
   border: 0;
   background: none;
   color: var(--color-text);
@@ -229,13 +300,58 @@ const armMarks = (arm) =>
   text-align: left;
 }
 
-button.card-head {
+.card-head[draggable] {
+  cursor: grab;
+}
+
+.scene-title {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  font: 650 17px var(--font-title);
+}
+
+.scene-title:hover {
+  background: var(--color-surface-hover);
+}
+
+.scene-title:focus {
+  outline: 2px solid var(--color-accent);
+}
+
+.head-btn {
+  display: flex;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
   cursor: pointer;
 }
 
-.scene .card-title {
-  font-family: var(--font-title);
-  font-size: 17px;
+.head-btn:hover {
+  background: rgba(128, 120, 140, 0.35);
+}
+
+.small-btn {
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.small-btn:hover {
+  border-color: var(--color-accent);
 }
 
 .card-title {
@@ -251,8 +367,36 @@ button.card-head {
   overflow-wrap: anywhere;
 }
 
-.card-text.bad {
+.card-text .bad {
+  margin: 4px 0 0;
   color: var(--color-danger);
+}
+
+.card-text.clickable {
+  cursor: pointer;
+}
+
+.step-text {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+  padding: 3px 8px 3px 33px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.step-text:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.prompt {
+  width: 100%;
+  margin-top: 4px;
 }
 
 .mark {
@@ -271,58 +415,6 @@ button.card-head {
   width: fit-content;
   max-width: calc(100% - 55px);
   margin: 0 14px 6px 41px;
-}
-
-.line {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: 8px;
-  padding: 7px 44px 0 12px;
-}
-
-.line.next {
-  padding-top: 3px;
-}
-
-.line.me {
-  grid-template-columns: minmax(0, 1fr);
-  padding-left: 60px;
-  padding-right: 12px;
-}
-
-.said {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-}
-
-.me .said {
-  align-items: flex-end;
-}
-
-.said small {
-  color: var(--color-text-muted);
-}
-
-.bubble-text {
-  max-width: 100%;
-  padding: 6px 12px;
-  border-radius: 15px;
-  background: #403b4a;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.me .bubble-text {
-  background: #e9e5ee;
-  color: #1d1b22;
-}
-
-.line-image {
-  max-width: 160px;
-  max-height: 160px;
-  border-radius: 12px;
 }
 
 .arms {
@@ -398,22 +490,26 @@ button.card-head {
 
 .answer {
   width: 350px;
-  padding: 9px 14px 11px;
+  padding: 4px 8px 11px 14px;
   border-radius: 14px;
   background: var(--path);
   color: #1d1b22;
 }
 
-.answer small,
-.answer b {
-  display: block;
+.answer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
 }
 
 .answer small {
   font-weight: 600;
 }
 
-.answer b {
+.answer b,
+.answer-text {
+  width: 100%;
   font-size: 16px;
   font-weight: 650;
   overflow-wrap: anywhere;
@@ -439,7 +535,6 @@ button.join {
   cursor: pointer;
 }
 
-button.card-head:hover,
 button.join:hover {
   color: var(--color-accent);
 }

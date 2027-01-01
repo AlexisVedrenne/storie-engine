@@ -242,11 +242,13 @@
                       </div>
 
                       <template v-if="chapterView === 'flow'">
-                        <p class="flow-note">{{ t('chapterFlow.readOnly') }}</p>
+                        <p class="flow-note">{{ t('chapterFlow.stillInList') }}</p>
                         <ChapterFlow
                           class="chapter-flow-slot"
                           :chapter="selectedChapter"
                           @open="openChapter"
+                          @checkpoint="resyncUndoHistory"
+                          @undo="undo"
                         />
                       </template>
                       <template v-else>

@@ -223,21 +223,10 @@ import { appHasBlockType } from '@/engine/customApps/appHasModule'
 import TimelineEntryCard from '@/editor/components/TimelineEntryCard.vue'
 import MessageEntryForm from '@/editor/components/entries/MessageEntryForm.vue'
 import ChoiceEntryForm from '@/editor/components/entries/ChoiceEntryForm.vue'
-import PostEntryForm from '@/editor/components/entries/PostEntryForm.vue'
-import PhotoEntryForm from '@/editor/components/entries/PhotoEntryForm.vue'
-import StoryEntryForm from '@/editor/components/entries/StoryEntryForm.vue'
 import DmEntryForm from '@/editor/components/entries/DmEntryForm.vue'
 import AppDmEntryForm from '@/editor/components/entries/AppDmEntryForm.vue'
-import ReelEntryForm from '@/editor/components/entries/ReelEntryForm.vue'
-import CallEntryForm from '@/editor/components/entries/CallEntryForm.vue'
-import EffectEntryForm from '@/editor/components/entries/EffectEntryForm.vue'
-import VfxEntryForm from '@/editor/components/entries/VfxEntryForm.vue'
-import MusicEntryForm from '@/editor/components/entries/MusicEntryForm.vue'
-import TimeskipEntryForm from '@/editor/components/entries/TimeskipEntryForm.vue'
 import InteractionEntryForm from '@/editor/components/entries/InteractionEntryForm.vue'
-import HallucinationEntryForm from '@/editor/components/entries/HallucinationEntryForm.vue'
-import FakeTypingEntryForm from '@/editor/components/entries/FakeTypingEntryForm.vue'
-import PauseEntryForm from '@/editor/components/entries/PauseEntryForm.vue'
+import { STEP_FORMS, newEntry } from '@/editor/utils/entryTypes'
 import { useEditorI18n } from '@/editor/i18n'
 import { entryTypeLabel, entryTypeHelp } from '@/editor/i18n/sharedOverrides'
 
@@ -269,23 +258,12 @@ const props = defineProps({
 const story = useStoryStore()
 
 const FORM_BY_TYPE = {
+  ...STEP_FORMS,
   message: MessageEntryForm,
   choice: ChoiceEntryForm,
-  post: PostEntryForm,
-  photo: PhotoEntryForm,
-  story: StoryEntryForm,
   dm: DmEntryForm,
   appDm: AppDmEntryForm,
-  reel: ReelEntryForm,
-  call: CallEntryForm,
-  effect: EffectEntryForm,
-  vfx: VfxEntryForm,
-  music: MusicEntryForm,
-  timeskip: TimeskipEntryForm,
   interaction: InteractionEntryForm,
-  hallucination: HallucinationEntryForm,
-  fakeTyping: FakeTypingEntryForm,
-  pause: PauseEntryForm,
 }
 // Additive merge, never replacing the hardcoded 10 — a plug-in entry type
 // (src/engine/apps/entryTypeRegistry.js) just adds its own `type` key on
@@ -412,67 +390,7 @@ const TYPE_OPTIONS = computed(() =>
   }),
 )
 
-function firstContactId() {
-  return story.contactsList.find((c) => c.id !== 'me')?.id
-}
-
-function defaultEntry(type) {
-  if (type.startsWith('appDm::')) {
-    return {
-      type: 'appDm',
-      app: type.slice(7),
-      thread: firstContactId(),
-      from: firstContactId(),
-      text: '',
-    }
-  }
-  switch (type) {
-    case 'message':
-      return { type, contact: firstContactId(), text: '' }
-    case 'choice':
-      return { type, contact: firstContactId(), prompt: '', options: [{ text: '', then: [] }] }
-    case 'post':
-      return { type, author: firstContactId(), content: '' }
-    case 'photo':
-      return { type, from: firstContactId(), url: '' }
-    case 'story':
-      return { type, contact: firstContactId(), emoji: '✨' }
-    case 'dm':
-      return { type, thread: firstContactId(), from: firstContactId(), text: '' }
-    case 'reel':
-      return { type, author: firstContactId(), media: '' }
-    case 'call':
-      return { type, contact: firstContactId(), script: [] }
-    case 'effect':
-      return { type, effects: {} }
-    case 'vfx':
-      return { type, mode: 'start', effect: 'glitch', duration: 1200 }
-    case 'music':
-      return { type, mode: 'start', track: '', title: '', loop: true }
-    case 'timeskip':
-      return { type }
-    case 'interaction':
-      return {
-        type,
-        interactionId: story.project?.gameConfig?.interactions?.[0]?.id || '',
-        blocking: true,
-        onWin: {},
-        onLose: {},
-      }
-    case 'hallucination':
-      return { type, messages: [], enterEffect: 'glitch', exitEffect: 'glitch' }
-    case 'fakeTyping':
-      return { type, mode: 'sms', contact: firstContactId(), duration: 2000 }
-    case 'pause':
-      return { type, duration: 1000 }
-    default: {
-      // Additive fallback for plug-in entry types — reached only for a
-      // type none of the cases above matches.
-      const customType = CUSTOM_ENTRY_TYPE_BY_TYPE[type]
-      return customType ? customType.defaultEntry({ firstContactId }) : { type }
-    }
-  }
-}
+const defaultEntry = (type) => newEntry(type, story)
 
 // Keyed by entry object reference, not by array index — an index-keyed map
 // would silently point at the wrong entry the moment anything reorders

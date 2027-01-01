@@ -50,8 +50,10 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 
 ### Histoire : un chapitre en schéma
 - [x] Afficher : conversations, répliques du joueur, choix et branches, scènes, suite du chapitre (`src/project/chapterFlow.js`, `ChapterFlow.vue`). Un choix à réponse unique est une réplique du joueur.
-- [ ] Écrire dedans : messages, réponses, ajout, déplacement et suppression d’étapes.
-- [ ] Régler chaque étape dans une bulle. Attention : une condition affichée sur une conversation appartient à chaque message, ou au choix à réponse unique qui les contient.
+- [x] Écrire dedans : messages, réponses, ajout, déplacement et suppression d’étapes, scènes, changement de conversation (`src/project/chapterEdit.js`).
+- [x] Ajouter une étape ouvre ses réglages dans une bulle, avec l’ancien formulaire pour l’instant.
+- [ ] Coller un dialogue entier (« Nora : … ») et déplacer une étape au clavier.
+- [ ] Refaire ces réglages, une ligne = un réglage, et ajouter ceux d’un message (photo, disparition, condition), d’une réponse (condition, conséquence) et d’un geste (conséquences, attendre ou non). Attention : une condition affichée sur une conversation appartient à chaque message, ou au choix à réponse unique qui les contient.
 - [ ] Retirer ensuite la vue « Liste », la phrase « lecture seule » et `TimelineEditor.vue`.
 - [ ] `ChapterEndScreenForm.vue` ajoute un `endScreen` vide au chapitre dès qu’il s’affiche (vue Liste) : disparaît avec elle.
 
