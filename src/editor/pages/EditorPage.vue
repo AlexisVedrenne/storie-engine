@@ -185,10 +185,19 @@
             >
               <q-splitter v-model="splitInner" :limits="[30, 85]" class="full-splitter">
                 <template #before>
-                  <div class="pane timeline-pane">
+                  <div class="pane timeline-pane" :class="{ 'flow-pane': chapterView === 'flow' }">
                     <template v-if="selectedChapter">
                       <div class="panel chapter-header">
+                        <q-btn-toggle
+                          v-model="chapterView"
+                          no-caps
+                          padding="4px 12px"
+                          unelevated
+                          toggle-color="primary"
+                          :options="chapterViewOptions"
+                        />
                         <q-input
+                          class="chapter-title"
                           dense
                           outlined
                           ref="chapterTitleInputRef"
@@ -232,9 +241,18 @@
                         </q-btn>
                       </div>
 
-                      <ChapterEndScreenForm v-if="isEndingChapter" :chapter="selectedChapter" />
-
-                      <TimelineEditor :entries="selectedChapter.timeline" />
+                      <template v-if="chapterView === 'flow'">
+                        <p class="flow-note">{{ t('chapterFlow.readOnly') }}</p>
+                        <ChapterFlow
+                          class="chapter-flow-slot"
+                          :chapter="selectedChapter"
+                          @open="openChapter"
+                        />
+                      </template>
+                      <template v-else>
+                        <ChapterEndScreenForm v-if="isEndingChapter" :chapter="selectedChapter" />
+                        <TimelineEditor :entries="selectedChapter.timeline" />
+                      </template>
                     </template>
                   </div>
                 </template>
@@ -533,6 +551,7 @@ import { DEFAULT_LOCALE } from '@/engine/i18n/locales'
 import PhoneShell from '@/components/phone/PhoneShell.vue'
 import ChapterGraph from '@/editor/components/ChapterGraph.vue'
 import TimelineEditor from '@/editor/components/TimelineEditor.vue'
+import ChapterFlow from '@/editor/components/ChapterFlow.vue'
 import ChapterEndScreenForm from '@/editor/components/ChapterEndScreenForm.vue'
 import ContactList from '@/editor/components/ContactList.vue'
 import ContactForm from '@/editor/components/ContactForm.vue'
@@ -578,6 +597,7 @@ const { t } = useEditorI18n()
 const AUTOSAVE_KEY = 'stories-engine-autosave'
 const SPLIT_OUTER_KEY = 'stories-engine-split-outer'
 const SPLIT_INNER_KEY = 'stories-engine-split-inner'
+const CHAPTER_VIEW_KEY = 'stories-engine-chapter-view'
 const AUTOSAVE_DEBOUNCE_MS = 1200
 // Coalescing window for undo history commits — see useUndoHistory.js's own
 // comment for why this is deliberately separate from AUTOSAVE_DEBOUNCE_MS.
@@ -909,6 +929,18 @@ const chapterSiblings = computed(() =>
   })),
 )
 
+// A chapter as a diagram, or as the list it is still written in.
+const chapterView = ref(localStorage.getItem(CHAPTER_VIEW_KEY) === 'list' ? 'list' : 'flow')
+watch(chapterView, (val) => localStorage.setItem(CHAPTER_VIEW_KEY, val))
+const chapterViewOptions = computed(() => [
+  { value: 'flow', label: t('chapterFlow.viewFlow') },
+  { value: 'list', label: t('chapterFlow.viewList') },
+])
+function openChapter(id) {
+  const index = story.project.chapters.findIndex((c) => c.id === id)
+  if (index >= 0) selectedIndex.value = index
+}
+
 function showTab(tab) {
   if (tab.dataSubTab) dataSubTab.value = tab.dataSubTab
   viewMode.value = tab.viewMode
@@ -1015,6 +1047,9 @@ function watchActiveResource() {
   stopWatch = watch(
     activeResource,
     () => {
+      // Also runs when another resource comes on screen: nothing was edited,
+      // and counting it would rewrite the file being left.
+      if (!descriptorsEqual(previousDescriptor, currentDescriptor())) return
       dirty.value = true
       notifyUndoableMutation()
       if (autosave.value) {
@@ -1722,7 +1757,36 @@ async function openBuildStepper() {
 
 .chapter-header {
   display: flex;
+  align-items: center;
   gap: var(--space-3);
+}
+
+.chapter-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The diagram scrolls by itself, edge to edge. */
+.flow-pane {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.flow-pane .chapter-header {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.flow-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.chapter-flow-slot {
+  flex: 1;
 }
 
 .section-label {

@@ -95,7 +95,9 @@ export function chapterContent(chapter) {
         const from = entry.from || entry.contact || entry.thread
         if (from && from !== 'me') contactIds.add(from)
       } else if (entry.type === 'choice') {
-        choices++
+        // A single answer is the player speaking, not a choice.
+        if (entry.options?.length === 1) messages++
+        else choices++
         for (const option of entry.options || []) visit(option.then)
       }
     }

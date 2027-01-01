@@ -48,6 +48,13 @@ Règle générale : **le format des projets ne change pas**, sauf les points mar
 - [ ] « Et sinon ? » s'affiche même si les conditions couvrent tous les cas (oui / non) : ne pas alerter dans ce cas.
 - [ ] Annuler (Ctrl Z) sur le plan : aujourd'hui, seuls « Retirer » et « Ranger » proposent « Annuler ».
 
+### Histoire : un chapitre en schéma
+- [x] Afficher : conversations, répliques du joueur, choix et branches, scènes, suite du chapitre (`src/project/chapterFlow.js`, `ChapterFlow.vue`). Un choix à réponse unique est une réplique du joueur.
+- [ ] Écrire dedans : messages, réponses, ajout, déplacement et suppression d’étapes.
+- [ ] Régler chaque étape dans une bulle. Attention : une condition affichée sur une conversation appartient à chaque message, ou au choix à réponse unique qui les contient.
+- [ ] Retirer ensuite la vue « Liste », la phrase « lecture seule » et `TimelineEditor.vue`.
+- [ ] `ChapterEndScreenForm.vue` ajoute un `endScreen` vide au chapitre dès qu’il s’affiche (vue Liste) : disparaît avec elle.
+
 ### Images et sons
 - [ ] Renommer, déplacer et remplacer un fichier en mettant à jour tous ses usages. Aujourd'hui : importer, créer un dossier, supprimer.
 - [ ] Lister chaque endroit où un fichier sert, avec un lien. `collectAssetPaths()` donne déjà les chemins.
